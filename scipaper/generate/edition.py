@@ -129,7 +129,8 @@ async def assemble_edition(
     runners_up: List[ScoredPaper],
     week: str,
     issue_number: int,
-    config: Optional[AssemblyConfig] = None
+    config: Optional[AssemblyConfig] = None,
+    recent_editions: Optional[List[dict]] = None,
 ) -> Edition:
     """
     Assemble an edition from generated pieces.
@@ -176,7 +177,9 @@ async def assemble_edition(
 
     # Autonomous, degradable Editor's Note: never raises, returns None on
     # any failure so the edition still assembles and ships.
-    edition.editor_note = await generate_editor_note(edition.pieces, config)
+    edition.editor_note = await generate_editor_note(
+        edition.pieces, config, recent_editions=recent_editions
+    )
 
     # Non-fatal length check: logs a warning if over budget but never blocks
     # publishing.
@@ -266,6 +269,7 @@ async def _llm_quick_take(
 async def generate_editor_note(
     pieces: List[Piece],
     config: Optional[AssemblyConfig] = None,
+    recent_editions: Optional[List[dict]] = None,
 ) -> Optional[str]:
     """
     Generate the edition's Editor's Note throughline.
@@ -283,6 +287,18 @@ async def generate_editor_note(
         f"- {p.hook} — {(p.signal_block or '').strip()}" for p in pieces
     )
     prompt = EDITOR_NOTE_PROMPT.format(pieces_block=pieces_block)
+    if recent_editions:
+        recent_titles = [
+            f"{ed.get('week', '')}: {ed.get('title', '')}"
+            for ed in recent_editions
+            if ed.get("title")
+        ]
+        if recent_titles:
+            prompt = (
+                prompt
+                + "\n\nRecent editions (for continuity — mention a recurring thread only if genuinely connected):\n"
+                + "\n".join(f"- {t}" for t in recent_titles)
+            )
 
     try:
         signal_config = get_config()

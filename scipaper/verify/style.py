@@ -130,6 +130,20 @@ class StyleConfig:
     strict_mode: bool = False
 
 
+def tier_style_config(tier: str, base: Optional[StyleConfig] = None) -> StyleConfig:
+    """Return tier-appropriate StyleConfig (tighter word budget for secondary features).
+
+    Preserves explicit test/caller word-bound overrides when ``base`` differs from
+    the default ``StyleConfig(min_words=800, max_words=1000)``.
+    """
+    if base is not None and (base.min_words != 800 or base.max_words != 1000):
+        return base
+    strict = base.strict_mode if base is not None else False
+    if tier == "feature":
+        return StyleConfig(min_words=400, max_words=720, strict_mode=strict)
+    return StyleConfig(min_words=700, max_words=1000, strict_mode=strict)
+
+
 def _check_banned_words(content: str) -> List[StyleIssue]:
     """Fast local check for banned and caution words."""
     issues = []

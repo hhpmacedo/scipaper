@@ -1,0 +1,15 @@
+# Optional editorial steering for Signal.
+# Signal runs 100% autonomously from live signals, LLM triage, and edition memory.
+# Edit this file only when you want to temporarily nudge coverage.
+# Set `valid_until` (YYYY-MM-DD) so preferences expire automatically and never go stale.
+
+valid_until: null
+
+watch: []
+  # - "world models and physical simulation"
+  # - "agent security and sandboxing"
+
+mute: []
+  # - "incremental RAG benchmarks"
+
+notes: ""

@@ -56,6 +56,9 @@ class Piece:
     # "" or None means no signal cleared threshold; renderer shows nothing.
     relevance_note: Optional[str] = None
 
+    # Tier in edition ("lead" deep dive or tighter secondary "feature")
+    tier: str = "lead"
+
     def __post_init__(self):
         if self.authors is None:
             self.authors = []
@@ -196,6 +199,15 @@ Remember:
 """
 
 
+FEATURE_TIER_PROMPT_SUFFIX = """
+TIER OVERRIDE — SECONDARY FEATURE (tighter length):
+- Target 500-650 words total (hard cap: 700 words) so the whole edition stays crisp (~12 minutes).
+- Section budgets: ## The Problem (~100 words), ## What They Did (~175 words), ## The Results (~125 words), ## Why It Matters (~100 words).
+- Keep the exact same JSON schema, 4 section headings, citation grounding, concrete numbers with baseline, and dual-layer Why It Matters.
+- Do not pick a hero figure (set "hero_figure": null).
+"""
+
+
 @dataclass
 class GenerationConfig:
     """Configuration for content generation."""
@@ -211,6 +223,7 @@ async def generate_piece(
     paper: Paper,
     config: Optional[GenerationConfig] = None,
     parsed_paper: Optional[ParsedPaper] = None,
+    tier: str = "lead",
 ) -> Piece:
     """
     Generate a citation-grounded piece from a paper.
@@ -228,12 +241,14 @@ async def generate_piece(
     if not paper.full_text:
         raise ValueError(f"Paper {paper.arxiv_id} has no full text. Parse PDF first.")
 
-    logger.info(f"Generating piece for {paper.arxiv_id}")
+    logger.info(f"Generating piece for {paper.arxiv_id} (tier={tier})")
 
     user_prompt = GENERATION_USER_PROMPT.format(
         title=paper.title,
         full_text=prepare_text_for_llm(paper.full_text),
     )
+    if tier == "feature":
+        user_prompt = user_prompt + "\n" + FEATURE_TIER_PROMPT_SUFFIX
 
     try:
         if config.llm_provider == "anthropic":
@@ -293,6 +308,7 @@ async def generate_piece(
         paper_url=paper.pdf_url or f"https://arxiv.org/abs/{paper.arxiv_id}",
         authors=[a.name for a in paper.authors],
         hero_figure_caption=hero_figure_caption,
+        tier=tier,
     )
     # Attach the selected figure object for the pipeline to save later
     piece._hero_figure = selected_figure

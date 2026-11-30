@@ -5,14 +5,14 @@ Paper scoring on two axes: Relevance and Narrative Potential.
 import asyncio
 import json
 import logging
+import math
 import re
-from typing import List, Optional
 from dataclasses import dataclass
+from typing import Dict, List, Optional
 
-
-from .models import Paper, AnchorDocument, ScoredPaper
+from .models import AnchorDocument, Paper, ScoredPaper, canonical_arxiv_id, primary_area
 from .prestige import load_prestige, prestige_score
-from ..config import DEFAULT_LLM_MODEL
+from ..config import DEFAULT_FAST_MODEL, DEFAULT_LLM_MODEL
 from ..retry import api_retry
 from ..text_utils import extract_anthropic_text
 
@@ -79,12 +79,16 @@ def _text_similarity(text: str, topics: List[str]) -> float:
 
 
 def _keyword_score(paper: Paper, anchor: AnchorDocument) -> float:
-    """Score based on keyword matches in title and abstract."""
+    """Score based on word-boundary keyword matches in title and abstract."""
     if not anchor.boost_keywords:
         return 0.0
 
-    text = f"{paper.title} {paper.abstract}".lower()
-    matches = sum(1 for kw in anchor.boost_keywords if kw.lower() in text)
+    text = f"{paper.title} {paper.abstract}"
+    matches = sum(
+        1
+        for kw in anchor.boost_keywords
+        if kw and re.search(r"\b" + re.escape(kw) + r"\b", text, re.IGNORECASE)
+    )
     # Normalize: up to 3 matches = full score
     return min(matches / 3.0, 1.0)
 
@@ -542,3 +546,197 @@ async def score_papers_two_pass(
     scored.sort(key=lambda x: x.composite_score, reverse=True)
     logger.info(f"Two-pass scored {len(scored)} papers ({len(top_candidates)} with LLM)")
     return scored
+
+
+def score_signals(
+    papers: List[Paper],
+    prestige: Optional[dict] = None,
+    half_life_days: float = 14.0,
+) -> Dict[str, float]:
+    """Compute a 1.0–10.0 signal strength score per paper without keyword gates.
+
+    Combines log-scaled community traction (with a multi-source bonus),
+    citation/author quality, curated lab/author prestige, and a gentle recency
+    tiebreaker. Returns ``{paper.arxiv_id: score}``.
+    """
+    if not papers:
+        return {}
+    prestige_map = prestige if prestige is not None else load_prestige()
+    scores: Dict[str, float] = {}
+
+    for paper in papers:
+        comm_components = []
+        if (paper.hf_upvotes or 0) > 0:
+            comm_components.append(min(math.log1p(paper.hf_upvotes) / math.log1p(80), 1.0))
+        if (paper.hn_points or 0) > 0:
+            comm_components.append(min(math.log1p(paper.hn_points) / math.log1p(150), 1.0))
+        if (paper.reddit_score or 0) > 0:
+            comm_components.append(min(math.log1p(paper.reddit_score) / math.log1p(150), 1.0))
+        if (paper.github_stars or 0) > 0:
+            comm_components.append(min(math.log1p(paper.github_stars) / math.log1p(1000), 1.0))
+        if (paper.twitter_mentions or 0) > 0:
+            comm_components.append(min(math.log1p(paper.twitter_mentions) / math.log1p(100), 1.0))
+
+        traction = max(comm_components) if comm_components else 0.0
+        if len(comm_components) >= 3:
+            traction = min(1.0, traction + 0.15)
+        elif len(comm_components) == 2:
+            traction = min(1.0, traction + 0.10)
+
+        cite_norm = (
+            min(math.log1p(paper.citation_count) / math.log1p(30), 1.0)
+            if (paper.citation_count or 0) > 0
+            else 0.0
+        )
+        infl_norm = (
+            min(math.log1p(paper.influential_citation_count) / math.log1p(10), 1.0)
+            if (getattr(paper, "influential_citation_count", 0) or 0) > 0
+            else 0.0
+        )
+        h_norm = min((getattr(paper, "max_author_h_index", 0) or 0) / 60.0, 1.0)
+        quality = max(cite_norm, infl_norm, h_norm)
+
+        prestige_comp = prestige_score(paper, prestige_map)
+        recency = _recency_signal(paper, half_life_days)
+
+        raw = 0.45 * traction + 0.25 * quality + 0.15 * prestige_comp + 0.15 * recency
+        scores[paper.arxiv_id] = round(max(1.0, min(10.0, raw * 9.0 + 1.0)), 2)
+
+    return scores
+
+
+BATCH_TRIAGE_PROMPT = """\
+You are screening AI research papers for Signal, a weekly newsletter for technically literate non-researchers (software engineers, PMs, founders — people who build with or decide on AI, not paper readers).
+
+For each paper below, score its editorial value from 1 to 10 on:
+- Surprise factor: challenges assumptions or reveals an unexpected capability/failure
+- Concreteness: clear real-world example or measurable result with baseline (penalize vague claims)
+- Practitioner relevance: informs a decision builders or leaders face now
+- Non-researcher legibility: explainable without transformer/math internals
+
+{steering_block}
+
+Papers:
+{papers_block}
+
+Respond with ONLY a JSON array (one object per paper, in order):
+[
+  {{
+    "id": "<paper id>",
+    "score": <number 1-10>,
+    "topic_tag": "<2-4 word topic label>",
+    "pitch": "<one sentence: what can now be done or what assumption broke>"
+  }}
+]
+"""
+
+
+@api_retry
+async def _triage_batch_with_anthropic(
+    prompt: str,
+    model: str,
+    api_key: Optional[str],
+) -> str:
+    import anthropic
+
+    client = anthropic.AsyncAnthropic(api_key=api_key)
+    response = await client.messages.create(
+        model=model,
+        max_tokens=2048,
+        messages=[{"role": "user", "content": prompt}],
+    )
+    return extract_anthropic_text(response)
+
+
+def _parse_triage_batch_response(text: str) -> List[dict]:
+    cleaned = text.strip()
+    if "```" in cleaned:
+        m = re.search(r"```(?:json)?\s*(\[.*?\])\s*```", cleaned, re.DOTALL)
+        if m:
+            cleaned = m.group(1)
+    try:
+        data = json.loads(cleaned)
+        if isinstance(data, list):
+            return [d for d in data if isinstance(d, dict)]
+    except json.JSONDecodeError:
+        pass
+    m = re.search(r"\[.*\]", cleaned, re.DOTALL)
+    if m:
+        try:
+            data = json.loads(m.group(0))
+            if isinstance(data, list):
+                return [d for d in data if isinstance(d, dict)]
+        except json.JSONDecodeError:
+            pass
+    return []
+
+
+async def triage_papers_batch(
+    papers: List[Paper],
+    steering=None,
+    config: Optional[ScoringConfig] = None,
+    batch_size: int = 15,
+) -> Dict[str, dict]:
+    """Score a pool of papers in batches using Claude Haiku 5.5.
+
+    Returns ``{paper.arxiv_id: {"score": float, "topic_tag": str, "pitch": str}}``.
+    Degrades per-batch to ``_heuristic_narrative_score`` on any failure.
+    """
+    if not papers:
+        return {}
+    config = config or ScoringConfig()
+    model = config.llm_model or DEFAULT_FAST_MODEL
+    steering_block = steering.to_prompt_block() if steering is not None else ""
+
+    results: Dict[str, dict] = {}
+    batches = [papers[i : i + batch_size] for i in range(0, len(papers), batch_size)]
+    sem = asyncio.Semaphore(4)
+
+    async def _run_batch(batch: List[Paper]) -> None:
+        lines = []
+        by_cid = {}
+        for p in batch:
+            cid = canonical_arxiv_id(p.arxiv_id)
+            by_cid[cid] = p
+            area = primary_area(p)
+            abstract_snippet = (p.abstract or "")[:650]
+            lines.append(
+                f"- id: {cid} | area: {area} | title: {p.title}\n  abstract: {abstract_snippet}"
+            )
+        prompt = BATCH_TRIAGE_PROMPT.format(
+            steering_block=steering_block,
+            papers_block="\n".join(lines),
+        )
+        try:
+            async with sem:
+                raw = await _triage_batch_with_anthropic(
+                    prompt, model=model, api_key=config.anthropic_api_key
+                )
+            parsed = _parse_triage_batch_response(raw)
+            for item in parsed:
+                raw_id = canonical_arxiv_id(str(item.get("id") or ""))
+                paper = by_cid.get(raw_id)
+                if paper is None:
+                    continue
+                try:
+                    sc = max(1.0, min(10.0, float(item["score"])))
+                except (KeyError, TypeError, ValueError):
+                    sc = _heuristic_narrative_score(paper)
+                results[paper.arxiv_id] = {
+                    "score": round(sc, 2),
+                    "topic_tag": str(item.get("topic_tag") or "").strip(),
+                    "pitch": str(item.get("pitch") or "").strip(),
+                }
+        except Exception as e:
+            logger.warning(f"Batch triage failed ({e}); using heuristic fallback for batch")
+
+        for p in batch:
+            if p.arxiv_id not in results:
+                results[p.arxiv_id] = {
+                    "score": round(_heuristic_narrative_score(p), 2),
+                    "topic_tag": primary_area(p),
+                    "pitch": "",
+                }
+
+    await asyncio.gather(*[_run_batch(b) for b in batches])
+    return results

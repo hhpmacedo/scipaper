@@ -59,3 +59,18 @@ def test_backlog_degrades_on_corrupt_file(tmp_path):
     path.write_text("{ not json")
     bl = Backlog(path)  # must not raise
     assert bl.eligible(within_days=28) == []
+
+
+def test_backlog_normalizes_canonical_ids_and_prunes(tmp_path):
+    from scipaper.curate.backlog import Backlog
+
+    now = datetime(2026, 7, 15, tzinfo=timezone.utc)
+    path = tmp_path / "b.json"
+    bl = Backlog(path)
+    bl.merge_new([_p("2607.12345v1", 0), _p("2605.00001v1", 60)], seen_at=now)
+    bl.mark_covered(["2607.12345v2"], week="2026-W29")
+
+    reloaded = Backlog(path)
+    assert "2607.12345" in reloaded._data
+    assert reloaded._data["2607.12345"]["covered"] is True
+    assert "2605.00001" not in reloaded._data  # pruned (>45d uncovered)

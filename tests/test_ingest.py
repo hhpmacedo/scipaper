@@ -391,3 +391,86 @@ def test_twitter_enabled_degrades_on_error():
     assert run_async(src.get_twitter_mentions(
         Paper(arxiv_id="a", title="t", abstract="x"),
         client=Boom(), enabled=True, bearer_token="tok")) == 0
+
+
+def test_canonical_id_and_extract_github_repo():
+    from scipaper.curate.models import canonical_arxiv_id, extract_github_repo
+
+    assert canonical_arxiv_id("2611.31053v2") == "2611.31053"
+    assert canonical_arxiv_id("2611.31053") == "2611.31053"
+    assert extract_github_repo("Code at https://github.com/acme/cool-lib.git.") == "acme/cool-lib"
+    assert extract_github_repo("See https://github.com/topics/ai for more") is None
+
+
+def test_hf_daily_papers_discovery_parses_signals():
+    from scipaper.curate.ingest import HFDailyPapersSource
+
+    class Resp:
+        status_code = 200
+        def raise_for_status(self): pass
+        def json(self):
+            return [{
+                "paper": {
+                    "id": "2611.37118",
+                    "upvotes": 42,
+                    "githubRepo": "https://github.com/org/repo",
+                    "githubStars": 120,
+                    "title": "Cool Paper",
+                    "summary": "Summary",
+                    "organization": {"fullname": "OpenAI"},
+                }
+            }]
+
+    class Client:
+        async def get(self, *a, **k): return Resp()
+
+    out = run_async(HFDailyPapersSource().discover(client=Client()))
+    assert "2611.37118" in out
+    assert out["2611.37118"]["hf_upvotes"] == 42
+    assert out["2611.37118"]["github_repo"] == "org/repo"
+    assert out["2611.37118"]["organization"] == "OpenAI"
+
+
+def test_openalex_batch_enriches_citations_and_affiliations():
+    from scipaper.curate.ingest import OpenAlexSource
+    from scipaper.curate.models import Author, Paper
+
+    class Resp:
+        status_code = 200
+        def json(self):
+            return {
+                "results": [{
+                    "doi": "https://doi.org/10.48550/arXiv.2611.00001",
+                    "title": "Test Paper",
+                    "cited_by_count": 19,
+                    "authorships": [{
+                        "author": {"display_name": "Alice Smith"},
+                        "institutions": [{"display_name": "Google DeepMind"}],
+                    }],
+                }]
+            }
+
+    class Client:
+        async def get(self, *a, **k): return Resp()
+
+    paper = Paper(
+        arxiv_id="2611.00001v1",
+        title="Test Paper",
+        abstract="...",
+        authors=[Author(name="Alice Smith")],
+    )
+    run_async(OpenAlexSource().enrich_batch([paper], client=Client()))
+    assert paper.citation_count == 19
+    assert paper.authors[0].affiliation == "Google DeepMind"
+
+
+def test_deduplicate_merges_canonical_versions_and_signals():
+    from scipaper.curate.models import Paper
+
+    p1 = Paper(arxiv_id="2611.00001v1", title="T", abstract="A", hf_upvotes=5)
+    p2 = Paper(arxiv_id="2611.00001", title="T", abstract="A", hn_points=40, github_repo="x/y")
+    res = _deduplicate([p1, p2])
+    assert len(res) == 1
+    assert res[0].hf_upvotes == 5
+    assert res[0].hn_points == 40
+    assert res[0].github_repo == "x/y"

@@ -382,3 +382,50 @@ class TestTwoPassScoring:
 
         scored = run_async(run_test())
         assert scored[0].composite_score >= scored[1].composite_score
+
+
+def test_keyword_score_uses_word_boundaries():
+    from scipaper.curate.score import _keyword_score
+
+    anchor = make_anchor(boost_keywords=["RAG", "o1"])
+    false_hit = make_paper(
+        title="Average coverage strategy",
+        abstract="A paragraph on storage v01 metrics.",
+    )
+    true_hit = make_paper(
+        title="RAG evaluation",
+        abstract="Testing o1 reasoning models.",
+    )
+    assert _keyword_score(false_hit, anchor) == 0.0
+    assert _keyword_score(true_hit, anchor) > 0.0
+
+
+def test_score_signals_and_batch_triage():
+    import json
+    from unittest.mock import AsyncMock, patch
+    from scipaper.curate.score import score_signals, triage_papers_batch
+
+    quiet = make_paper(arxiv_id="2611.00001", title="Quiet", abstract="x")
+    hot = make_paper(
+        arxiv_id="2611.00002",
+        title="Hot",
+        abstract="x",
+        hf_upvotes=60,
+        hn_points=120,
+        github_stars=400,
+    )
+    sigs = score_signals([quiet, hot], prestige={"labs": [], "authors": []})
+    assert sigs["2611.00002"] > sigs["2611.00001"]
+
+    mock_json = json.dumps([
+        {"id": "2611.00001", "score": 4, "topic_tag": "agents", "pitch": "Low"},
+        {"id": "2611.00002", "score": 9, "topic_tag": "robotics", "pitch": "Big jump"},
+    ])
+    with patch(
+        "scipaper.curate.score._triage_batch_with_anthropic",
+        new_callable=AsyncMock,
+        return_value=mock_json,
+    ):
+        triaged = run_async(triage_papers_batch([quiet, hot]))
+    assert triaged["2611.00002"]["score"] == 9.0
+    assert triaged["2611.00002"]["pitch"] == "Big jump"

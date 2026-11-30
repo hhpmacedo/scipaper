@@ -20,7 +20,8 @@ import os
 import sys
 from datetime import datetime, timezone
 
-from .curate.__main__ import current_iso_week, load_anchor
+from .curate.__main__ import current_iso_week
+from .curate.steering import load_steering
 from .pipeline import PipelineConfig, run_pipeline
 from .publish.email import ButtondownConfig
 from .publish.web import WebConfig, issue_number_for_week
@@ -55,9 +56,8 @@ def setup_logging(log_level: str, json_logs: bool = False) -> None:
 async def cmd_run_pipeline(args) -> None:
     """Run the full pipeline end-to-end."""
     # Edition week is the current ISO week unless explicitly overridden.
-    # The anchor doc is just topical guidance — its own `week` field is informational.
     week = getattr(args, "week", None) or current_iso_week()
-    anchor = load_anchor(week)
+    steering = load_steering()
 
     web_config = WebConfig()
     config = PipelineConfig(
@@ -69,7 +69,7 @@ async def cmd_run_pipeline(args) -> None:
         issue_number=issue_number_for_week(week, web_config),
     )
 
-    result = await run_pipeline(anchor, config)
+    result = await run_pipeline(anchor=None, config=config, steering=steering)
 
     # Summary report
     print("\n=== Signal Pipeline Report ===")

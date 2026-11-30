@@ -163,3 +163,15 @@ def test_check_banned_words_still_flags():
 def test_check_word_count_reports_ok():
     words, ok = check_word_count("one two three", StyleConfig(min_words=1, max_words=10))
     assert words == 3 and ok is True
+
+
+def test_tier_style_config_word_budgets():
+    from scipaper.verify.style import tier_style_config
+
+    lead_cfg = tier_style_config("lead")
+    feat_cfg = tier_style_config("feature")
+    assert lead_cfg.max_words == 1000
+    assert feat_cfg.max_words == 720
+    assert feat_cfg.min_words == 400
+    custom = StyleConfig(min_words=50, max_words=5000)
+    assert tier_style_config("feature", custom) is custom

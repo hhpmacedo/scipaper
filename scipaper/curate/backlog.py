@@ -17,7 +17,7 @@ from datetime import datetime, timezone
 from pathlib import Path
 from typing import List, Optional
 
-from scipaper.curate.models import Author, Paper
+from scipaper.curate.models import Author, Paper, canonical_arxiv_id
 
 logger = logging.getLogger(__name__)
 
@@ -40,6 +40,7 @@ _PAPER_FIELDS = [
     "hf_upvotes",
     "github_stars",
     "github_repo",
+    "discovery_sources",
 ]
 
 
@@ -62,6 +63,8 @@ def _dict_to_paper(d: dict) -> Paper:
     kwargs.setdefault("categories", [])
     if kwargs.get("categories") is None:
         kwargs["categories"] = []
+    if kwargs.get("discovery_sources") is None:
+        kwargs["discovery_sources"] = []
 
     published_date = d.get("published_date")
     kwargs["published_date"] = (
@@ -105,7 +108,14 @@ class Backlog:
                     self.path,
                 )
                 return {}
-            return data
+            # Normalize legacy versioned keys to canonical arXiv IDs.
+            normalized: dict = {}
+            for key, record in data.items():
+                cid = canonical_arxiv_id(key)
+                if cid in normalized and normalized[cid].get("covered"):
+                    continue
+                normalized[cid] = record
+            return normalized
         except Exception:
             logger.warning(
                 "Failed to load backlog file %s; starting empty", self.path,
@@ -123,16 +133,17 @@ class Backlog:
         """
         Merge freshly-ingested papers into the backlog.
 
-        New arxiv_ids are recorded with first_seen == last_seen == seen_at.
-        Existing arxiv_ids get their stored paper subset replaced with the
-        newer version (so refreshed signals win) and last_seen bumped,
+        New canonical arxiv_ids are recorded with first_seen == last_seen == seen_at.
+        Existing canonical arxiv_ids get their stored paper subset replaced with
+        the newer version (so refreshed signals win) and last_seen bumped,
         while first_seen/covered/covered_week are preserved.
         """
         seen_at_iso = seen_at.isoformat()
         for paper in papers:
-            existing = self._data.get(paper.arxiv_id)
+            cid = canonical_arxiv_id(paper.arxiv_id)
+            existing = self._data.get(cid)
             if existing is None:
-                self._data[paper.arxiv_id] = {
+                self._data[cid] = {
                     "paper": _paper_to_dict(paper),
                     "first_seen": seen_at_iso,
                     "last_seen": seen_at_iso,
@@ -142,7 +153,38 @@ class Backlog:
             else:
                 existing["paper"] = _paper_to_dict(paper)
                 existing["last_seen"] = seen_at_iso
+        self.prune(now=seen_at)
         self.save()
+
+    def prune(
+        self,
+        now: Optional[datetime] = None,
+        uncovered_max_days: int = 45,
+        covered_max_days: int = 90,
+    ) -> int:
+        """Drop stale records beyond retention windows so the backlog stays compact."""
+        if now is None:
+            now = datetime.now(timezone.utc)
+        now_naive = _to_naive(now)
+
+        to_delete = []
+        for cid, record in self._data.items():
+            paper_dict = record.get("paper") or {}
+            ref_str = paper_dict.get("published_date") or record.get("first_seen")
+            if not ref_str:
+                continue
+            try:
+                ref_dt = datetime.fromisoformat(ref_str)
+            except ValueError:
+                continue
+            age_days = (now_naive - _to_naive(ref_dt)).days
+            max_days = covered_max_days if record.get("covered") else uncovered_max_days
+            if age_days > max_days:
+                to_delete.append(cid)
+
+        for cid in to_delete:
+            del self._data[cid]
+        return len(to_delete)
 
     def eligible(
         self,
@@ -178,7 +220,8 @@ class Backlog:
     def mark_covered(self, ids: List[str], week: str) -> None:
         """Mark the given arxiv_ids as covered in the given edition week, then persist."""
         for arxiv_id in ids:
-            record = self._data.get(arxiv_id)
+            cid = canonical_arxiv_id(arxiv_id)
+            record = self._data.get(cid) or self._data.get(arxiv_id)
             if record is not None:
                 record["covered"] = True
                 record["covered_week"] = week

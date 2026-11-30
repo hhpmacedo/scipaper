@@ -2,10 +2,11 @@
 Data models for the curation pipeline.
 """
 
+import re
 from dataclasses import dataclass, field
 from datetime import datetime, timezone
-from typing import Optional, List
 from enum import Enum
+from typing import List, Optional
 
 
 class PaperCategory(str, Enum):
@@ -56,6 +57,48 @@ def primary_area(paper: "Paper") -> str:
     return "other"
 
 
+_ARXIV_VERSION_RE = re.compile(r"v\d+$")
+_GITHUB_REPO_RE = re.compile(
+    r"https?://(?:www\.)?github\.com/([A-Za-z0-9_.-]+/[A-Za-z0-9_.-]+)"
+)
+_GITHUB_IGNORED_OWNERS = {
+    "orgs",
+    "topics",
+    "sponsors",
+    "features",
+    "marketplace",
+    "settings",
+    "issues",
+    "pulls",
+    "explore",
+    "collections",
+}
+
+
+def canonical_arxiv_id(arxiv_id: str) -> str:
+    """Strip trailing arXiv version suffix (e.g., '2611.31053v1' -> '2611.31053')."""
+    if not arxiv_id:
+        return ""
+    return _ARXIV_VERSION_RE.sub("", arxiv_id.strip())
+
+
+def extract_github_repo(text: str) -> Optional[str]:
+    """Extract the first 'owner/repo' GitHub slug from a URL or text block."""
+    if not text:
+        return None
+    for match in _GITHUB_REPO_RE.finditer(text):
+        slug = match.group(1).rstrip(".,;:!?)\"'`")
+        if slug.endswith(".git"):
+            slug = slug[:-4]
+        owner, _, repo = slug.partition("/")
+        if not owner or not repo:
+            continue
+        if owner.lower() in _GITHUB_IGNORED_OWNERS:
+            continue
+        return f"{owner}/{repo}"
+    return None
+
+
 @dataclass
 class Author:
     """Paper author."""
@@ -93,6 +136,7 @@ class Paper:
     hf_upvotes: int = 0
     github_stars: int = 0
     github_repo: Optional[str] = None  # "owner/repo", populated by community signal source when discoverable
+    discovery_sources: List[str] = field(default_factory=list)
 
     # Processing state
     ingested_at: Optional[datetime] = None

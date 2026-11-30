@@ -518,3 +518,72 @@ class TestEndToEndPipeline:
         assert result.papers_selected >= result.pieces_generated
         assert result.pieces_generated >= result.pieces_verified
         assert result.pieces_verified >= result.pieces_passed
+
+    def test_autonomous_slate_pipeline_with_lazy_backup_promotion(self, tmp_path):
+        """Autonomous v4/v5 flow: no anchor, tiered pieces, lazy backup on rejection."""
+        import json
+        from scipaper.curate.models import Paper
+        from scipaper.curate.steering import SteeringConfig
+
+        papers = [
+            Paper(arxiv_id=f"2611.0000{i}v1", title=f"Paper {i}", abstract="x",
+                  categories=[cat], hf_upvotes=50 - i * 5, full_text="Abstract\nText [§1].\n1 Intro\nDetails.")
+            for i, cat in enumerate(["cs.AI", "cs.RO", "cs.CV", "cs.CR", "cs.HC", "eess.AS", "cs.CL"], start=1)
+        ]
+        config = PipelineConfig(
+            generation=GenerationConfig(llm_provider="anthropic"),
+            verification=VerificationConfig(llm_provider="anthropic"),
+            style=StyleConfig(min_words=50, max_words=5000),
+            assembly=AssemblyConfig(max_pieces=5, max_quick_takes=2),
+            web=WebConfig(output_dir=tmp_path / "public"),
+            week="2026-W49",
+            issue_number=24,
+            skip_pdf_download=True,
+            backlog_path=tmp_path / "backlog.json",
+            target_secondary_features=2,
+            target_quick_takes=2,
+            target_backups=2,
+        )
+
+        triage_json = json.dumps([
+            {"id": f"2611.0000{i}", "score": 9 - i * 0.5, "topic_tag": "tag", "pitch": "pitch"}
+            for i in range(1, 8)
+        ])
+        slate_json = json.dumps({
+            "lead": "2611.00001",
+            "features": ["2611.00002", "2611.00003"],
+            "quick_takes": ["2611.00006", "2611.00007"],
+            "backups": ["2611.00004", "2611.00005"],
+            "rationale": "Broad slate.",
+        })
+
+        verify_calls = 0
+
+        async def _verify_side_effect(prompt, vcfg):
+            nonlocal verify_calls
+            verify_calls += 1
+            if verify_calls == 2:
+                # Reject second primary feature so backup 2611.00004 gets promoted
+                return json.dumps({
+                    "claims_checked": 2, "claims_verified": 0, "claims_failed": 2,
+                    "issues": [{"severity": "critical", "type": "unsupported", "claim_text": "x", "cited_passage": "", "explanation": "bad", "suggested_fix": None}],
+                })
+            return MOCK_VERIFICATION_RESPONSE
+
+        with (
+            patch("scipaper.curate.score._triage_batch_with_anthropic", new_callable=AsyncMock, return_value=triage_json),
+            patch("scipaper.curate.slate._slate_with_anthropic", new_callable=AsyncMock, return_value=slate_json),
+            patch("scipaper.generate.writer._generate_with_anthropic", new_callable=AsyncMock, return_value=MOCK_GENERATION_RESPONSE),
+            patch("scipaper.verify.checker._verify_with_anthropic", side_effect=_verify_side_effect),
+            patch("scipaper.generate.edition.generate_quick_take", new_callable=AsyncMock) as mock_qt,
+            patch("scipaper.generate.edition.generate_editor_note", new_callable=AsyncMock, return_value="Throughline."),
+        ):
+            from scipaper.generate.edition import QuickTake
+            mock_qt.return_value = QuickTake(paper_id="2611.00006", title="QT", one_liner="Line.", paper_url="https://arxiv.org")
+            result = run_async(run_pipeline(anchor=None, config=config, papers=papers, steering=SteeringConfig()))
+
+        assert result.edition is not None
+        assert result.pieces_generated == 4  # 3 primaries + 1 promoted backup
+        assert result.pieces_passed == 3
+        assert result.edition.pieces[0].tier == "lead"
+        assert all(p.tier == "feature" for p in result.edition.pieces[1:])
