@@ -7,8 +7,9 @@ from dataclasses import dataclass, field
 from typing import Optional, List
 from pathlib import Path
 
-DEFAULT_LLM_MODEL = "claude-sonnet-4-20250514"
-DEFAULT_GENERATION_MODEL = "claude-opus-4-6"  # Higher quality for final article
+DEFAULT_LLM_MODEL = "claude-sonnet-5-5"
+DEFAULT_GENERATION_MODEL = "claude-opus-5-5"  # Higher quality for final article
+DEFAULT_FAST_MODEL = "claude-haiku-5-5"
 
 
 @dataclass
@@ -29,7 +30,7 @@ class SignalConfig:
     
     # LLM Settings
     llm_provider: str = "anthropic"  # anthropic, openai
-    llm_model: str = "claude-sonnet-4-20250514"
+    llm_model: str = DEFAULT_LLM_MODEL
     anthropic_api_key: Optional[str] = None
     openai_api_key: Optional[str] = None
     

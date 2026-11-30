@@ -12,6 +12,8 @@ from pathlib import Path
 
 import httpx
 
+from ..config import DEFAULT_LLM_MODEL
+
 logger = logging.getLogger(__name__)
 
 
@@ -59,7 +61,7 @@ class ParserConfig:
     grobid_url: Optional[str] = None
 
     # LLM fallback settings
-    llm_model: str = "claude-sonnet-4-20250514"
+    llm_model: str = DEFAULT_LLM_MODEL
 
     def __post_init__(self):
         if self.parsers is None:
@@ -349,7 +351,7 @@ class LLMParser:
     Use only when other parsers fail.
     """
 
-    def __init__(self, model: str = "claude-sonnet-4-20250514"):
+    def __init__(self, model: str = DEFAULT_LLM_MODEL):
         self.model = model
 
     async def parse(self, pdf_path: Path, arxiv_id: str = "") -> Optional[ParsedPaper]:

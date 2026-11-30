@@ -12,6 +12,7 @@ from dataclasses import dataclass
 
 from .models import Paper, AnchorDocument, ScoredPaper
 from .prestige import load_prestige, prestige_score
+from ..config import DEFAULT_LLM_MODEL
 from ..retry import api_retry
 
 logger = logging.getLogger(__name__)
@@ -340,7 +341,7 @@ async def _score_with_anthropic(prompt: str, config: ScoringConfig) -> float:
     """Score using Anthropic API."""
     import anthropic
 
-    model = config.llm_model or "claude-sonnet-4-20250514"
+    model = config.llm_model or DEFAULT_LLM_MODEL
     client = anthropic.AsyncAnthropic(api_key=config.anthropic_api_key)
     response = await client.messages.create(
         model=model,
@@ -356,7 +357,7 @@ async def _score_with_openai(prompt: str, config: ScoringConfig) -> float:
     """Score using OpenAI API."""
     from openai import AsyncOpenAI
 
-    model = config.llm_model or "claude-sonnet-4-20250514"
+    model = config.llm_model or DEFAULT_LLM_MODEL
     client = AsyncOpenAI(api_key=config.openai_api_key)
     response = await client.chat.completions.create(
         model=model,

@@ -324,7 +324,6 @@ async def _generate_with_anthropic(prompt: str, config: GenerationConfig) -> str
     response = await client.messages.create(
         model=model,
         max_tokens=config.max_tokens,
-        temperature=config.temperature,
         system=GENERATION_SYSTEM_PROMPT,
         messages=[{"role": "user", "content": prompt}],
     )

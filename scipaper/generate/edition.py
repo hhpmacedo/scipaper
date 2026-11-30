@@ -12,7 +12,7 @@ from datetime import datetime, timezone
 import anthropic
 
 from .writer import Piece
-from ..config import get_config
+from ..config import DEFAULT_FAST_MODEL, get_config
 from ..curate.models import ScoredPaper
 from ..retry import api_retry
 
@@ -228,7 +228,7 @@ async def _llm_quick_take(
     """Call LLM and return one_liner string."""
     if provider == "anthropic":
         import anthropic
-        _model = model or "claude-haiku-4-5-20251001"
+        _model = model or DEFAULT_FAST_MODEL
         client = anthropic.AsyncAnthropic(api_key=anthropic_api_key)
         response = await client.messages.create(
             model=_model,

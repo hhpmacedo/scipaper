@@ -10,6 +10,7 @@ from datetime import datetime, timezone
 from typing import List, Literal, Optional
 from enum import Enum
 
+from ..config import DEFAULT_LLM_MODEL
 from ..generate.writer import Piece
 from ..curate.models import Paper
 from ..retry import api_retry
@@ -186,7 +187,7 @@ async def verify_piece(
         else:
             raise ValueError(f"Unknown LLM provider: {config.llm_provider}")
 
-        report = _parse_verification_response(response_text, paper.arxiv_id, config.llm_model or "claude-sonnet-4-20250514")
+        report = _parse_verification_response(response_text, paper.arxiv_id, config.llm_model or DEFAULT_LLM_MODEL)
 
     except Exception as e:
         logger.warning(f"LLM verification failed, using heuristic: {e}")
@@ -205,7 +206,7 @@ async def _verify_with_anthropic(prompt: str, config: VerificationConfig) -> str
     """Verify using Anthropic API."""
     import anthropic
 
-    model = config.llm_model or "claude-sonnet-4-20250514"
+    model = config.llm_model or DEFAULT_LLM_MODEL
     client = anthropic.AsyncAnthropic(api_key=config.anthropic_api_key)
     response = await client.messages.create(
         model=model,
@@ -222,7 +223,7 @@ async def _verify_with_openai(prompt: str, config: VerificationConfig) -> str:
     """Verify using OpenAI API."""
     from openai import AsyncOpenAI
 
-    model = config.llm_model or "claude-sonnet-4-20250514"
+    model = config.llm_model or DEFAULT_LLM_MODEL
     client = AsyncOpenAI(api_key=config.openai_api_key)
     response = await client.chat.completions.create(
         model=model,
@@ -386,7 +387,7 @@ async def attempt_auto_fix(
 
     # Try LLM-based fix
     try:
-        model = config.llm_model or "claude-sonnet-4-20250514"
+        model = config.llm_model or DEFAULT_LLM_MODEL
         issues_json = json.dumps([
             {
                 "claim": i.claim_text,

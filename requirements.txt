@@ -10,7 +10,7 @@ pymupdf>=1.23.0  # fitz
 pdfplumber>=0.10.0
 
 # LLM APIs
-anthropic>=0.18.0
+anthropic>=2.0.0,<3.0.0
 openai>=1.10.0
 
 # Data & Storage

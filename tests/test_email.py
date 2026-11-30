@@ -316,7 +316,7 @@ class TestSendEditionEmail:
         payload = call_args[1]["json"]
         assert "subject" in payload
         assert "body" in payload
-        assert payload["status"] == "draft"
+        assert payload["status"] == "about_to_send"
 
     def test_delivery_report_on_success(self):
         """Successful send should return a DeliveryReport with sent=True."""

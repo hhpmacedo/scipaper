@@ -2,20 +2,27 @@
 Tests for the content generation module.
 """
 
-from unittest.mock import AsyncMock, patch
+from unittest.mock import AsyncMock, MagicMock, patch
 
 import pytest
 
-from .conftest import run_async
-
+from scipaper.config import (
+    DEFAULT_FAST_MODEL,
+    DEFAULT_GENERATION_MODEL,
+    DEFAULT_LLM_MODEL,
+    SignalConfig,
+)
+from scipaper.curate.models import Author, Paper
 from scipaper.generate.writer import (
     GenerationConfig,
+    _generate_with_anthropic,
+    _parse_generation_response,
     extract_citations,
     generate_piece,
     validate_citations,
-    _parse_generation_response,
 )
-from scipaper.curate.models import Author, Paper
+
+from .conftest import run_async
 
 
 def make_paper(**kwargs):
@@ -142,3 +149,44 @@ class TestGeneratePiece:
             piece = run_async(generate_piece(paper, GenerationConfig(llm_provider="openai")))
 
         assert piece.title == "OAI Piece"
+
+
+class TestGenerateWithAnthropic:
+    def test_omits_removed_sampling_params_and_uses_default_model(self):
+        mock_response = MagicMock()
+        mock_response.content = [MagicMock(text='{"title": "T", "hook": "H", "content": "C"}')]
+        mock_client = MagicMock()
+        mock_client.messages.create = AsyncMock(return_value=mock_response)
+
+        with patch("anthropic.AsyncAnthropic", return_value=mock_client):
+            result = run_async(
+                _generate_with_anthropic(
+                    "prompt text",
+                    GenerationConfig(anthropic_api_key="test-key"),
+                )
+            )
+
+        assert result == '{"title": "T", "hook": "H", "content": "C"}'
+        mock_client.messages.create.assert_awaited_once()
+        kwargs = mock_client.messages.create.call_args.kwargs
+        assert kwargs["model"] == DEFAULT_GENERATION_MODEL
+        for removed_param in ("temperature", "top_p", "top_k"):
+            assert removed_param not in kwargs
+
+    def test_centralized_active_claude_models(self):
+        from pathlib import Path
+
+        from scipaper.generate.pdf_parser import LLMParser, ParserConfig
+
+        assert DEFAULT_LLM_MODEL == "claude-sonnet-5-5"
+        assert DEFAULT_GENERATION_MODEL == "claude-opus-5-5"
+        assert DEFAULT_FAST_MODEL == "claude-haiku-5-5"
+        assert SignalConfig().llm_model == DEFAULT_LLM_MODEL
+        assert ParserConfig().llm_model == DEFAULT_LLM_MODEL
+        assert LLMParser().model == DEFAULT_LLM_MODEL
+
+        pkg_root = Path(__file__).resolve().parent.parent / "scipaper"
+        for py_file in pkg_root.rglob("*.py"):
+            source = py_file.read_text()
+            assert "claude-sonnet-4-20250514" not in source, f"Retired model in {py_file}"
+            assert "claude-haiku-4-5-20251001" not in source, f"Legacy model in {py_file}"
