@@ -190,3 +190,23 @@ class TestGenerateWithAnthropic:
             source = py_file.read_text()
             assert "claude-sonnet-4-20250514" not in source, f"Retired model in {py_file}"
             assert "claude-haiku-4-5-20251001" not in source, f"Legacy model in {py_file}"
+
+    def test_handles_leading_thinking_block(self):
+        from types import SimpleNamespace
+
+        thinking_block = SimpleNamespace(type="thinking", thinking="step-by-step")
+        text_block = SimpleNamespace(type="text", text='{"title": "T", "hook": "H", "content": "C"}')
+        mock_response = SimpleNamespace(content=[thinking_block, text_block])
+
+        mock_client = MagicMock()
+        mock_client.messages.create = AsyncMock(return_value=mock_response)
+
+        with patch("anthropic.AsyncAnthropic", return_value=mock_client):
+            result = run_async(
+                _generate_with_anthropic(
+                    "prompt text",
+                    GenerationConfig(anthropic_api_key="test-key"),
+                )
+            )
+
+        assert result == '{"title": "T", "hook": "H", "content": "C"}'

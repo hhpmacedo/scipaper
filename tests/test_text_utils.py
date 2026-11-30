@@ -102,3 +102,45 @@ def test_strip_leading_hook_does_not_strip_long_paragraph():
 def test_strip_leading_hook_handles_empty():
     assert strip_leading_hook("", "hook") == ""
     assert strip_leading_hook("content", "") == "content"
+
+
+def test_extract_anthropic_text_skips_thinking_blocks():
+    from types import SimpleNamespace
+
+    from scipaper.text_utils import extract_anthropic_text
+
+    # ThinkingBlock has `.thinking` and `.type == "thinking"`, NO `.text` attribute
+    thinking = SimpleNamespace(type="thinking", thinking="internal reasoning")
+    redacted = SimpleNamespace(type="redacted_thinking", data="...")
+    text_block = SimpleNamespace(type="text", text='{"title": "OK"}')
+    resp = SimpleNamespace(content=[thinking, redacted, text_block])
+
+    assert extract_anthropic_text(resp) == '{"title": "OK"}'
+
+
+def test_extract_anthropic_text_concatenates_multiple_text_blocks():
+    from types import SimpleNamespace
+
+    from scipaper.text_utils import extract_anthropic_text
+
+    resp = SimpleNamespace(
+        content=[
+            SimpleNamespace(type="thinking", thinking="..."),
+            SimpleNamespace(type="text", text="part 1 "),
+            SimpleNamespace(type="text", text="part 2"),
+        ]
+    )
+    assert extract_anthropic_text(resp) == "part 1 part 2"
+
+
+def test_extract_anthropic_text_raises_when_no_text_blocks():
+    from types import SimpleNamespace
+
+    import pytest
+
+    from scipaper.text_utils import extract_anthropic_text
+
+    with pytest.raises(ValueError, match="no text blocks"):
+        extract_anthropic_text(SimpleNamespace(content=[SimpleNamespace(type="thinking", thinking="only thinking")]))
+    with pytest.raises(ValueError, match="no text blocks"):
+        extract_anthropic_text(SimpleNamespace(content=[]))

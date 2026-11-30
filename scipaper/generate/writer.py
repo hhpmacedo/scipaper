@@ -12,7 +12,7 @@ from typing import Optional
 from ..config import DEFAULT_GENERATION_MODEL
 from ..curate.models import Paper
 from ..retry import api_retry
-from ..text_utils import prepare_text_for_llm
+from ..text_utils import extract_anthropic_text, prepare_text_for_llm
 from .pdf_parser import ParsedPaper
 
 logger = logging.getLogger(__name__)
@@ -203,7 +203,7 @@ class GenerationConfig:
     llm_model: Optional[str] = None
     anthropic_api_key: Optional[str] = None
     openai_api_key: Optional[str] = None
-    max_tokens: int = 4000
+    max_tokens: int = 16000
     temperature: float = 0.3  # Lower for more consistent output
 
 
@@ -328,7 +328,7 @@ async def _generate_with_anthropic(prompt: str, config: GenerationConfig) -> str
         messages=[{"role": "user", "content": prompt}],
     )
 
-    return response.content[0].text
+    return extract_anthropic_text(response)
 
 
 @api_retry

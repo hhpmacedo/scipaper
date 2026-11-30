@@ -14,7 +14,7 @@ from ..config import DEFAULT_LLM_MODEL
 from ..generate.writer import Piece
 from ..curate.models import Paper
 from ..retry import api_retry
-from ..text_utils import prepare_text_for_llm
+from ..text_utils import extract_anthropic_text, prepare_text_for_llm
 
 logger = logging.getLogger(__name__)
 
@@ -210,12 +210,12 @@ async def _verify_with_anthropic(prompt: str, config: VerificationConfig) -> str
     client = anthropic.AsyncAnthropic(api_key=config.anthropic_api_key)
     response = await client.messages.create(
         model=model,
-        max_tokens=3000,
+        max_tokens=8000,
         system=VERIFICATION_SYSTEM_PROMPT,
         messages=[{"role": "user", "content": prompt}],
     )
 
-    return response.content[0].text
+    return extract_anthropic_text(response)
 
 
 @api_retry
@@ -407,10 +407,10 @@ async def attempt_auto_fix(
             client = anthropic.AsyncAnthropic(api_key=config.anthropic_api_key)
             response = await client.messages.create(
                 model=model,
-                max_tokens=4000,
+                max_tokens=8000,
                 messages=[{"role": "user", "content": prompt}],
             )
-            fixed_content = response.content[0].text
+            fixed_content = extract_anthropic_text(response)
         elif config.llm_provider == "openai":
             from openai import AsyncOpenAI
             client = AsyncOpenAI(api_key=config.openai_api_key)

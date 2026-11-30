@@ -69,3 +69,27 @@ def strip_leading_hook(content: str, hook: str) -> str:
     if lead_n and (lead_n == hook_n or lead_n.startswith(hook_n) or hook_n.startswith(lead_n)):
         return rest.lstrip()
     return content
+
+
+def extract_anthropic_text(response) -> str:
+    """Extract text content from an Anthropic Messages API response.
+
+    Skips non-text blocks (e.g., ThinkingBlock / RedactedThinkingBlock from
+    adaptive thinking) and returns the concatenated text of all text blocks.
+    Compatible with both Anthropic SDK blocks and simple test mocks with `.text`.
+    """
+    blocks = getattr(response, "content", None) or []
+    parts = []
+    for block in blocks:
+        block_type = getattr(block, "type", None)
+        if block_type in ("thinking", "redacted_thinking"):
+            continue
+        text = getattr(block, "text", None)
+        if isinstance(text, str):
+            parts.append(text)
+    if not parts:
+        raise ValueError(
+            "Anthropic response contained no text blocks: "
+            f"{[type(b).__name__ for b in blocks]}"
+        )
+    return "".join(parts)

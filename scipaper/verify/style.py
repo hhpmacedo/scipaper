@@ -15,6 +15,7 @@ import anthropic
 
 from ..generate.writer import Piece
 from ..config import get_config
+from ..text_utils import extract_anthropic_text
 
 logger = logging.getLogger(__name__)
 
@@ -235,10 +236,10 @@ async def check_style_compliance(
     try:
         response = client.messages.create(
             model=signal_config.llm_model,
-            max_tokens=1024,
+            max_tokens=2048,
             messages=[{"role": "user", "content": prompt}],
         )
-        raw = response.content[0].text.strip()
+        raw = extract_anthropic_text(response).strip()
         # Extract JSON object robustly — find first { ... } block
         match = re.search(r'\{.*\}', raw, re.DOTALL)
         if not match:

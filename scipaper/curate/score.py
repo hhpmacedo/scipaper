@@ -14,6 +14,7 @@ from .models import Paper, AnchorDocument, ScoredPaper
 from .prestige import load_prestige, prestige_score
 from ..config import DEFAULT_LLM_MODEL
 from ..retry import api_retry
+from ..text_utils import extract_anthropic_text
 
 logger = logging.getLogger(__name__)
 
@@ -345,11 +346,11 @@ async def _score_with_anthropic(prompt: str, config: ScoringConfig) -> float:
     client = anthropic.AsyncAnthropic(api_key=config.anthropic_api_key)
     response = await client.messages.create(
         model=model,
-        max_tokens=300,
+        max_tokens=1024,
         messages=[{"role": "user", "content": prompt}],
     )
 
-    return _parse_score_response(response.content[0].text)
+    return _parse_score_response(extract_anthropic_text(response))
 
 
 @api_retry

@@ -15,6 +15,7 @@ from .writer import Piece
 from ..config import DEFAULT_FAST_MODEL, get_config
 from ..curate.models import ScoredPaper
 from ..retry import api_retry
+from ..text_utils import extract_anthropic_text
 
 logger = logging.getLogger(__name__)
 
@@ -232,10 +233,10 @@ async def _llm_quick_take(
         client = anthropic.AsyncAnthropic(api_key=anthropic_api_key)
         response = await client.messages.create(
             model=_model,
-            max_tokens=200,
+            max_tokens=1024,
             messages=[{"role": "user", "content": prompt}],
         )
-        text = response.content[0].text.strip()
+        text = extract_anthropic_text(response).strip()
     elif provider == "openai":
         from openai import AsyncOpenAI
         _model = model or "gpt-4o-mini"
@@ -288,10 +289,10 @@ async def generate_editor_note(
         client = anthropic.AsyncAnthropic(api_key=signal_config.anthropic_api_key)
         response = await client.messages.create(
             model=signal_config.llm_model,
-            max_tokens=400,
+            max_tokens=1024,
             messages=[{"role": "user", "content": prompt}],
         )
-        text = response.content[0].text.strip()
+        text = extract_anthropic_text(response).strip()
         return text or None
     except Exception as e:
         logger.warning(f"Editor's Note generation failed ({e}); edition ships without it")
