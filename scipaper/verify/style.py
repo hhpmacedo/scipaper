@@ -256,6 +256,31 @@ def check_section_leaks(piece: Piece) -> List[StyleIssue]:
     return issues
 
 
+_NUMBER = re.compile(r"\d+(?:[.,]\d+)?\s*%?")
+
+
+def _numbers(text: str) -> set:
+    # Ignore bare single digits ("7 agents", "3 tasks"): they are counts, not headline figures.
+    return {n.replace(" ", "") for n in _NUMBER.findall(text or "") if len(n.strip(" %")) > 1 or "%" in n}
+
+
+def check_key_result_repeats_hook(piece: Piece) -> Optional[StyleIssue]:
+    """Warn when the Key result restates the hook's headline numbers (Style Constitution v1.3.0)."""
+    key_result = (piece.structured_abstract or {}).get("key_result", "")
+    hook_numbers = _numbers(piece.hook)
+    if not key_result or not hook_numbers:
+        return None
+    if hook_numbers <= _numbers(key_result):
+        return StyleIssue(
+            severity="warning",
+            issue_type="key_result_repeats_hook",
+            location="structured_abstract.key_result",
+            description=f"Key result repeats the hook's numbers {sorted(hook_numbers)}.",
+            suggestion="Give the baseline, scope, or caveat instead of restating the hook.",
+        )
+    return None
+
+
 async def check_style_compliance(
     piece: Piece,
     config: Optional[StyleConfig] = None,
@@ -282,6 +307,10 @@ async def check_style_compliance(
         issues.append(missing_results)
 
     issues.extend(check_section_leaks(piece))
+
+    repeat_issue = check_key_result_repeats_hook(piece)
+    if repeat_issue:
+        issues.append(repeat_issue)
 
     word_count, word_count_ok = _check_word_count(piece.content, config)
     if not word_count_ok:

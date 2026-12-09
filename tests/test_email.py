@@ -421,3 +421,14 @@ class TestPreheaderFallbacks:
         pre = generate_edition_preheader(edition)
         assert len(pre) <= 110
         assert pre == "Also inside: A Fairly Long Research Title Number 1 About Things · and 2 more stories"
+
+
+class TestQuickTakeHeadlinesEmail:
+    def test_headline_in_html_and_text(self):
+        qt = QuickTake(paper_id="q", title="Paper Title", one_liner="Sentence.",
+                       paper_url="https://arxiv.org/abs/q", headline="Skim line")
+        edition = make_edition(quick_takes=[qt])
+        html = render_edition_html(edition, WEB_BASE_URL)
+        text = render_edition_text(edition, WEB_BASE_URL)
+        assert ">Skim line</strong>" in html
+        assert "• Skim line" in text and "  Paper Title" in text

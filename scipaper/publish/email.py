@@ -211,13 +211,23 @@ def _render_quick_takes_html(quick_takes: List[QuickTake]) -> str:
 
     qt_items = []
     for qt in quick_takes:
-        qt_items.append(
-            f'<li style="margin-bottom: 12px;">'
-            f'<a href="{escape(abs_url(qt.paper_url, qt.paper_id))}" style="color: #1a1a1a; '
-            f'font-weight: 600; text-decoration: none;">{escape(qt.title)}</a>'
-            f'<br><span style="color: #555; font-size: 14px;">{escape(qt.one_liner)}</span>'
-            f'</li>'
-        )
+        link = escape(abs_url(qt.paper_url, qt.paper_id))
+        if getattr(qt, "headline", None):
+            qt_items.append(
+                f'<li style="margin-bottom: 14px;">'
+                f'<strong style="color: #1a1a1a;">{escape(qt.headline)}</strong>'
+                f'<br><span style="color: #333; font-size: 15px;">{escape(qt.one_liner)}</span>'
+                f'<br><a href="{link}" style="color: #777; font-size: 13px;">{escape(qt.title)}</a>'
+                f'</li>'
+            )
+        else:
+            qt_items.append(
+                f'<li style="margin-bottom: 12px;">'
+                f'<a href="{link}" style="color: #1a1a1a; '
+                f'font-weight: 600; text-decoration: none;">{escape(qt.title)}</a>'
+                f'<br><span style="color: #555; font-size: 14px;">{escape(qt.one_liner)}</span>'
+                f'</li>'
+            )
 
     return (
         '<div style="margin-top: 40px; padding-top: 24px; border-top: 1px solid #ddd;">'
@@ -270,8 +280,13 @@ def render_edition_text(edition: Edition, web_base_url: str) -> str:
         lines.append("-" * 40)
         lines.append("")
         for qt in edition.quick_takes:
-            lines.append(f"• {qt.title}")
-            lines.append(f"  {qt.one_liner}")
+            if getattr(qt, "headline", None):
+                lines.append(f"• {qt.headline}")
+                lines.append(f"  {qt.one_liner}")
+                lines.append(f"  {qt.title}")
+            else:
+                lines.append(f"• {qt.title}")
+                lines.append(f"  {qt.one_liner}")
             lines.append(f"  {abs_url(qt.paper_url, qt.paper_id)}")
             lines.append("")
 

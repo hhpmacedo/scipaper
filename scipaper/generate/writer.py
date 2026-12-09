@@ -86,6 +86,7 @@ STRUCTURE (follow exactly, with word budgets):
    - NEVER start with a method description ("researchers propose", "we present", "this paper introduces").
    - BAD: "Researchers propose a method to identify which AI model wrote a piece of code."
    - GOOD: "You can now identify which specific AI model wrote a piece of code — with 87% accuracy."
+   - Lead with the surprise: the one thing a reader would not have guessed. The hook owns the headline number.
    - The hook appears ONLY in the "hook" field. Do NOT restate it as the first paragraph of "content". The content begins at "## The Problem".
 
 2. Signal Block (2-3 sentences, ~60 words)
@@ -165,7 +166,7 @@ Return your response as JSON:
   "signal_block": "2-3 sentences: capability emerging, maturity level, decision it informs",
   "structured_abstract": {
     "what_they_did": "1-2 sentences: what the researchers actually built or tested",
-    "key_result": "1-2 sentences: the most important finding, with a concrete number",
+    "key_result": "1-2 sentences: what the hook leaves out (the baseline, the scope, or the main caveat), with a concrete number. Do NOT repeat the hook's headline number",
     "why_it_matters": "1 sentence: what this means for practitioners, grounded not speculative"
   },
   "content": "the full piece with citations — START at ## The Problem (do NOT repeat the hook as an opening paragraph), then ## What They Did, ## The Results, ## Why It Matters",
@@ -187,7 +188,8 @@ PAPER FULL TEXT:
 {full_text}
 
 Remember:
-- Hook = capability or finding (never a method description)
+- Hook = capability or finding (never a method description); lead with the surprise
+- Key result adds what the hook lacks (baseline, scope, or caveat); never repeats the hook's headline number
 - Signal block = 2-3 sentences: what capability, how mature, what decision
 - Every claim must have a citation [§X.Y]
 - Results section must include at least one specific number with baseline

@@ -22,8 +22,11 @@ logger = logging.getLogger(__name__)
 
 QUICK_TAKE_PROMPT = """Write a Quick Take for a Signal newsletter. Signal explains AI research to software engineers and PMs who use AI but don't read papers.
 
-A Quick Take is ONE sentence (occasionally two) in this format:
+A Quick Take has two parts:
+1. "headline": 5 to 8 words stating what the paper found, in plain language, no ending period. It is shown in bold above the sentence, so readers can skim the list.
+2. "one_liner": ONE sentence (occasionally two) in this format:
 [Brief context] — [specific finding or result with a concrete number if available].
+The headline and the sentence must not open with the same words.
 
 Rules:
 - Must include what the paper FOUND, not what it STUDIED.
@@ -33,12 +36,13 @@ Rules:
 
 BAD: "Traditional vision-language models struggle with contrastive fine-grained taxonomic reasoning."
 GOOD: "Fine-grained image classification gets harder when categories share visual features — a new benchmark shows top models drop 34 percentage points compared to standard classification tests."
+GOOD headline: "Look-alike categories trip up vision models"
 
 Paper Title: {title}
 Paper Abstract: {abstract}
 
 Return ONLY a JSON object:
-{{"one_liner": "<your one-sentence quick take>"}}
+{{"headline": "<5 to 8 word headline>", "one_liner": "<your one-sentence quick take>"}}
 """
 
 
@@ -86,6 +90,7 @@ class QuickTake:
     title: str
     one_liner: str
     paper_url: str
+    headline: Optional[str] = None  # 5-8 word skim line shown in bold; None for fallbacks
 
 
 @dataclass
@@ -231,7 +236,7 @@ async def generate_quick_take(
     )
 
     try:
-        one_liner = await _llm_quick_take(
+        headline, one_liner = await _llm_quick_take(
             prompt,
             provider=llm_provider,
             model=llm_model,
@@ -243,6 +248,7 @@ async def generate_quick_take(
             title=paper.paper.title,
             one_liner=one_liner,
             paper_url=paper.paper.pdf_url or f"https://arxiv.org/abs/{paper.paper.arxiv_id}",
+            headline=headline,
         )
     except Exception as e:
         logger.warning(f"LLM quick take failed for {paper.paper.arxiv_id}, using fallback: {e}")
@@ -256,8 +262,8 @@ async def _llm_quick_take(
     model: Optional[str] = None,
     anthropic_api_key: Optional[str] = None,
     openai_api_key: Optional[str] = None,
-) -> str:
-    """Call LLM and return one_liner string."""
+) -> Tuple[Optional[str], str]:
+    """Call LLM and return (headline, one_liner). Headline is None if missing or malformed."""
     if provider == "anthropic":
         import anthropic
         _model = model or DEFAULT_FAST_MODEL
@@ -288,10 +294,18 @@ async def _llm_quick_take(
             text = match.group(1)
     try:
         data = json.loads(text)
-        return data["one_liner"]
-    except (json.JSONDecodeError, KeyError):
+        return _clean_headline(data.get("headline")), data["one_liner"]
+    except (json.JSONDecodeError, KeyError, AttributeError):
         # If not JSON, treat entire response as the one-liner
-        return text.strip('"').strip()
+        return None, text.strip('"').strip()
+
+
+def _clean_headline(value) -> Optional[str]:
+    """Accept a 2-10 word headline; drop anything else so renderers fall back to the title."""
+    text = re.sub(r"\s+", " ", str(value or "")).strip().strip('"').rstrip(".")
+    if not text or not (2 <= len(text.split()) <= 10):
+        return None
+    return text
 
 
 async def generate_editor_note(

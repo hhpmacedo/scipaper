@@ -276,3 +276,22 @@ class TestInboxCopy:
 
     def test_subject_falls_back_to_lead_title(self):
         assert generate_edition_subject(self._edition()) == "Signal #25: AI Agents Exploit Software Flaws"
+
+
+class TestQuickTakeHeadline:
+    def test_parses_headline_and_one_liner(self):
+        from scipaper.generate.edition import _llm_quick_take
+        resp = MagicMock()
+        resp.content = [MagicMock(text='{"headline": "Look-alike categories trip up vision models.", '
+                                       '"one_liner": "Fine-grained classification gets harder."}')]
+        with patch("anthropic.AsyncAnthropic") as mock_cls:
+            mock_cls.return_value.messages.create = AsyncMock(return_value=resp)
+            headline, one_liner = run_async(_llm_quick_take("prompt"))
+        assert headline == "Look-alike categories trip up vision models"
+        assert one_liner == "Fine-grained classification gets harder."
+
+    def test_bad_headline_dropped(self):
+        from scipaper.generate.edition import _clean_headline
+        assert _clean_headline("Word") is None
+        assert _clean_headline(" ".join(["w"] * 12)) is None
+        assert _clean_headline(None) is None

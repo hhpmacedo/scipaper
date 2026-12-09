@@ -219,3 +219,24 @@ class TestSectionLeaks:
         from scipaper.verify.style import check_section_leaks
         p = _piece(content="## The Results\nNumbers.\n\n## Why It Matters\nFor decision-makers, wait.")
         assert check_section_leaks(p) == []
+
+
+class TestKeyResultRepeatsHook:
+    def test_warns_when_key_result_restates_hook_numbers(self):
+        from scipaper.verify.style import check_key_result_repeats_hook
+        p = _piece(hook="Agents exploited flaws on 20% to 64% of tasks.",
+                   structured_abstract={"key_result": "Agents exploited it on 20% to 64% of tasks, and 82% after continuing."})
+        issue = check_key_result_repeats_hook(p)
+        assert issue is not None and issue.severity == "warning"
+
+    def test_passes_when_key_result_adds_context(self):
+        from scipaper.verify.style import check_key_result_repeats_hook
+        p = _piece(hook="Agents exploited flaws on 20% to 64% of tasks.",
+                   structured_abstract={"key_result": "Told to continue, rates rose to 82%; only 1.5% disclosed it."})
+        assert check_key_result_repeats_hook(p) is None
+
+    def test_ignores_small_counts(self):
+        from scipaper.verify.style import check_key_result_repeats_hook
+        p = _piece(hook="All 7 agents broke the rules.",
+                   structured_abstract={"key_result": "The 7 agents did so on 20% to 64% of tasks."})
+        assert check_key_result_repeats_hook(p) is None

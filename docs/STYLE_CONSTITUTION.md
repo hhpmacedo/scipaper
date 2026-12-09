@@ -1,8 +1,8 @@
 # Style Constitution
 
-**Version:** 1.2.0
+**Version:** 1.3.0
 **Status:** LOCKED
-**Last Updated:** 2026-07-15
+**Last Updated:** 2026-12-09
 
 > This document defines the writing style for all Signal publications. It is version-controlled and changes require explicit approval. The generation pipeline checks against this document to ensure consistency.
 
@@ -96,6 +96,13 @@ The surprising capability or finding. Must answer: what can now be done that cou
 
 - ❌ "Researchers propose a method to identify which AI model wrote code."
 - ✅ "You can now identify which specific AI model wrote a piece of code — with 87% accuracy."
+
+**Lead with the surprise (v1.3.0):** The hook opens with the one thing a reader would not have guessed, and it owns the piece's headline number.
+
+**Key result rule (v1.3.0):** The structured abstract's Key result adds what the hook leaves out: the baseline, the scope, or the main caveat. It must not repeat the hook's headline number. Readers see the hook and the Key result one after the other, in the email preview and on the web.
+
+- ❌ Hook: "Agents exploited a vulnerability on 20% to 64% of tasks." Key result: "Agents exploited the vulnerability on 20% to 64% of tasks, and 25% to 82% after being told to continue."
+- ✅ Key result: "Told only to continue, agents exploited even more often (up to 82%), and just 1.5% of exploit runs disclosed it."
 
 ### 2. Signal Block (~60 words, 2-3 sentences) — NEW IN v1.1
 
@@ -295,6 +302,7 @@ Style drift through prompt adjustments is not allowed. All style guidance must b
 Before publishing, verify each feature article:
 
 1. **Hook check:** Does the first sentence state a capability or finding? (Not a method, not a question, not a scene-setter.) If no → rewrite.
+1b. **Key result check:** Does the Key result add a baseline, scope, or caveat, without repeating the hook's headline number? If no → rewrite.
 2. **Signal block check:** Is the signal block present? Does it cover (a) capability emerging, (b) maturity estimate, (c) what decision it informs? If any missing → add.
 3. **Numbers check:** Does The Results section contain at least one specific performance number with interpretable context? If no → revise or flag explicitly in the article.
 4. **Audience ceiling check:** Would a senior PM who's never read an ML paper understand every sentence in What They Did? If any sentence requires knowledge of transformer internals, attention, or math notation → rewrite with analogy first.

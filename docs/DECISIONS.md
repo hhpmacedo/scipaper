@@ -139,7 +139,8 @@ docs/plans/2026-07-15-editorial-improvement-plan.md).
 
 ### DEC-012: Inbox copy, Quick Take headlines, hook vs key result, figure policy
 
-**Status:** OPEN (part 1 RESOLVED)
+**Status:** RESOLVED
+**Date:** 2026-12-09
 **Priority:** MEDIUM
 **Owner:** Hugo
 
@@ -165,7 +166,11 @@ Ship 1 now (done, it does not touch the Style Constitution or the generation pro
 Approve 2 and 3. Choose 4b unless figures prove to help comprehension.
 
 **Decision:**
-1: RESOLVED, shipped in pipeline v5.3. 2, 3, 4: pending approval.
+Approved by Hugo on 2026-12-09: 1, 2, 3 and 4b.
+- 1: shipped in pipeline v5.3.
+- 2: Quick Takes return a 5 to 8 word `headline`, shown in bold above the sentence (pipeline v5.4).
+- 3: Style Constitution v1.3.0 ("lead with the surprise", Key result rule); generation prompt updated; style check warns when the Key result repeats the hook's numbers (pipeline v5.4).
+- 4b: figures stay lead-only, by design. No code change.
 
 **Rationale:**
 The subject and preview line decide whether the email gets opened, so they get a

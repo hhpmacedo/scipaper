@@ -291,12 +291,23 @@ def generate_edition_page(edition: Edition, config: Optional[WebConfig] = None) 
     if edition.quick_takes:
         qt_items = []
         for qt in edition.quick_takes:
-            qt_items.append(
-                f'<li>'
-                f'<a href="{escape(abs_url(qt.paper_url, qt.paper_id))}">{escape(qt.title)}</a>'
-                f'<p>{escape(qt.one_liner)}</p>'
-                f'</li>'
-            )
+            link = escape(abs_url(qt.paper_url, qt.paper_id))
+            if getattr(qt, "headline", None):
+                # Skim line in bold, sentence, then the paper title as a quiet link.
+                qt_items.append(
+                    f'<li>'
+                    f'<p class="qt-headline">{escape(qt.headline)}</p>'
+                    f'<p>{escape(qt.one_liner)}</p>'
+                    f'<p class="qt-paper"><a href="{link}">{escape(qt.title)}</a></p>'
+                    f'</li>'
+                )
+            else:
+                qt_items.append(
+                    f'<li>'
+                    f'<a href="{link}">{escape(qt.title)}</a>'
+                    f'<p>{escape(qt.one_liner)}</p>'
+                    f'</li>'
+                )
         quick_takes_html = (
             f'<section class="quick-takes" id="quick-takes">'
             f'<h2>Quick Takes</h2>'
@@ -405,6 +416,9 @@ header p {{ font-size: 14px; font-weight: 400; color: #000; margin-top: 8px; let
 .quick-takes a {{ color: #000; font-weight: 700; text-decoration: none; border-bottom: 2px solid #000; }}
 .quick-takes a:hover {{ color: #e63b19; border-bottom-color: #e63b19; }}
 .quick-takes p {{ margin-top: 4px; color: #333; font-size: 15px; }}
+.quick-takes .qt-headline {{ font-family: "Helvetica Neue", Arial, sans-serif; font-weight: 700; font-size: 16px; color: #000; margin-top: 0; }}
+.quick-takes .qt-paper {{ font-family: "Helvetica Neue", Arial, sans-serif; font-size: 13px; }}
+.quick-takes .qt-paper a {{ font-weight: 400; color: #666; border-bottom: 1px solid #ccc; }}
 .edition-subscribe {{ margin-top: 60px; padding: 40px 0; border-top: 4px solid #000; border-bottom: 4px solid #000; }}
 .edition-subscribe h2 {{ font-family: "Helvetica Neue", Arial, sans-serif; font-size: 14px; font-weight: 700; text-transform: uppercase; letter-spacing: 2px; margin-bottom: 8px; }}
 .edition-subscribe p {{ font-size: 15px; color: #333; margin-bottom: 16px; }}

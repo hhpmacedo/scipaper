@@ -411,3 +411,18 @@ class TestGenerateWebArchive:
         archive = (output / "archive.html").read_text()
         assert "2026-W10" in archive
         assert "2025-W11" in archive
+
+
+class TestQuickTakeHeadlines:
+    def test_headline_rendered_above_sentence_with_paper_link(self):
+        qt = QuickTake(paper_id="2612.1", title="Long Paper Title", one_liner="Sentence.",
+                       paper_url="https://arxiv.org/pdf/2612.1", headline="Short skim line")
+        html = generate_edition_page(make_edition(quick_takes=[qt]), WebConfig())
+        assert '<p class="qt-headline">Short skim line</p>' in html
+        assert html.index("Short skim line") < html.index("Sentence.") < html.index("Long Paper Title</a>")
+        assert 'href="https://arxiv.org/abs/2612.1"' in html
+
+    def test_without_headline_title_is_the_lead(self):
+        html = generate_edition_page(make_edition(), WebConfig())
+        assert 'qt-headline' not in html.split("</style>")[1]
+        assert ">QT Paper</a><p>Brief summary.</p>" in html
