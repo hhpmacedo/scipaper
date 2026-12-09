@@ -2,7 +2,8 @@
 Email delivery for Signal editions via Buttondown API.
 
 Buttondown manages subscribers — this module creates and sends the email.
-Hybrid rendering: lead piece in full, secondary pieces as preview with "Read more" link.
+Every piece renders as a preview (hook + key result + "Read the full piece" link);
+full text lives on the web edition.
 """
 
 import logging
@@ -45,20 +46,17 @@ def render_edition_html(edition: Edition, web_base_url: str) -> str:
     """
     Render edition to HTML email.
 
-    Hybrid layout:
+    Layout:
     - Issue summary block at top (one line per piece from signal_block)
-    - Lead piece (index 0): rendered in full
-    - Secondary pieces (index 1+): hook + first paragraph + "Read more" link
+    - Every piece, lead included: title + hook + key result + meta + link to web
     """
     # Issue summary: one sentence per piece from signal_block
     issue_summary_html = _render_issue_summary_html(edition)
 
-    pieces_html = []
-    for i, piece in enumerate(edition.pieces):
-        if i == 0:
-            pieces_html.append(_render_piece_full_html(piece, is_lead=True))
-        else:
-            pieces_html.append(_render_piece_preview_html(piece, edition.week, web_base_url))
+    pieces_html = [
+        _render_piece_preview_html(piece, edition.week, web_base_url, is_lead=(i == 0))
+        for i, piece in enumerate(edition.pieces)
+    ]
 
     quick_takes_html = _render_quick_takes_html(edition.quick_takes)
 
@@ -86,52 +84,64 @@ def render_edition_html(edition: Edition, web_base_url: str) -> str:
     return html
 
 
-def _render_piece_full_html(piece: Piece, is_lead: bool = False) -> str:
-    """Render a piece with full content (no hero figure — keeps email under 102kb)."""
+WORDS_PER_MINUTE = 230
+
+
+def _read_url(piece: Piece, week: str, web_base_url: str) -> str:
+    return f"{web_base_url}/editions/{week}.html#{piece.paper_id}"
+
+
+def _reading_minutes(piece: Piece) -> int:
+    return max(1, round((piece.word_count or 0) / WORDS_PER_MINUTE))
+
+
+def _preview_summary(piece: Piece) -> str:
+    """One sentence on what's inside: key result, else signal block lead, else first paragraph."""
+    sa = piece.structured_abstract or {}
+    if sa.get("key_result", "").strip():
+        return sa["key_result"].strip()
+    if piece.signal_block and piece.signal_block.strip():
+        first = piece.signal_block.strip().split(". ")[0]
+        return first if first.endswith(".") else first + "."
+    para = _extract_first_paragraph(strip_leading_hook(piece.content, piece.hook))
+    return para.replace("**", "").replace("`", "")
+
+
+def _preview_meta(piece: Piece) -> str:
+    """'Why now: ... · 5 min read' — muted metadata line."""
+    parts = []
+    note = getattr(piece, "relevance_note", None)
+    if note and note.strip():
+        parts.append(note.strip().rstrip("."))
+    parts.append(f"{_reading_minutes(piece)} min read")
+    return " · ".join(parts)
+
+
+def _render_piece_preview_html(
+    piece: Piece, week: str, web_base_url: str, is_lead: bool = False
+) -> str:
+    """Render a piece as a preview: catchy hook + what's inside + link to the full piece."""
+    url = escape(_read_url(piece, week, web_base_url))
     title_size = "24px" if is_lead else "20px"
-    body = strip_leading_hook(piece.content, piece.hook)
-    content_html = _content_to_html(body)
-
-    abstract_html = _render_structured_abstract_html(piece)
-    signal_block_html = _render_signal_block_html(piece)
-    relevance_note_html = _render_relevance_note_html(piece)
-
-    return (
-        f'<article id="{escape(piece.paper_id)}" style="margin-top: 32px; padding-bottom: 24px; '
-        f'border-bottom: 1px solid #eee;">'
-        f'<h2 style="font-size: {title_size}; margin-bottom: 4px;">'
-        f'{escape(piece.title)}</h2>'
-        f'<p style="color: #666; font-style: italic; margin-top: 0;">'
-        f'{escape(piece.hook)}</p>'
-        f'{signal_block_html}'
-        f'{abstract_html}'
-        f'{relevance_note_html}'
-        f'<div style="font-size: 16px;">{content_html}</div>'
-        f'</article>'
+    summary = _preview_summary(piece)
+    summary_html = (
+        f'<p style="margin: 0 0 10px; font-size: 16px; color: #1a1a1a;">'
+        f'<strong>Key result:</strong> {escape(summary)}</p>'
+        if summary
+        else ""
     )
-
-
-def _render_piece_preview_html(piece: Piece, week: str, web_base_url: str) -> str:
-    """Render a piece as a preview: hook + first paragraph + Read more link.
-    Keeps it lean — no structured abstract or signal block (those live on the web edition)."""
-    body = strip_leading_hook(piece.content, piece.hook)
-    first_paragraph = _extract_first_paragraph(body)
-    read_more_url = f"{web_base_url}/editions/{week}.html#{piece.paper_id}"
-    relevance_note_html = _render_relevance_note_html(piece)
-
     return (
         f'<article id="{escape(piece.paper_id)}" style="margin-top: 32px; padding-bottom: 24px; '
         f'border-bottom: 1px solid #eee;">'
-        f'<h2 style="font-size: 20px; margin-bottom: 4px;">'
-        f'{escape(piece.title)}</h2>'
-        f'<p style="color: #666; font-style: italic; margin-top: 0;">'
+        f'<h2 style="font-size: {title_size}; line-height: 1.3; margin: 0 0 8px;">'
+        f'<a href="{url}" style="color: #1a1a1a; text-decoration: none;">{escape(piece.title)}</a></h2>'
+        f'<p style="font-size: 17px; font-style: italic; color: #333; margin: 0 0 12px;">'
         f'{escape(piece.hook)}</p>'
-        f'{relevance_note_html}'
-        f'<div style="font-size: 16px;">'
-        f'<p style="margin: 12px 0;">{escape(first_paragraph)}</p>'
-        f'</div>'
-        f'<p style="margin-top: 12px;">'
-        f'<a href="{read_more_url}" style="color: #333; font-weight: 600;">Read more &rarr;</a>'
+        f'{summary_html}'
+        f'<p style="font-family: Helvetica Neue, Arial, sans-serif; font-size: 13px; '
+        f'color: #888; margin: 0 0 12px;">{escape(_preview_meta(piece))}</p>'
+        f'<p style="margin: 0;">'
+        f'<a href="{url}" style="color: #000; font-weight: 600;">Read the full piece &rarr;</a>'
         f'</p>'
         f'</article>'
     )
@@ -182,59 +192,6 @@ def _render_issue_summary_html(edition: Edition) -> str:
     )
 
 
-def _render_signal_block_html(piece: Piece) -> str:
-    """Render the per-article signal block for email."""
-    if not piece.signal_block or not piece.signal_block.strip():
-        return ""
-    return (
-        f'<div style="background: #f5f5f5; border-left: 4px solid #000; '
-        f'padding: 14px 18px; margin: 0 0 20px; font-size: 14px; line-height: 1.6; color: #222;">'
-        f'<span style="font-family: Helvetica Neue, Arial, sans-serif; font-size: 10px; '
-        f'font-weight: 700; text-transform: uppercase; letter-spacing: 2px; color: #666; '
-        f'display: block; margin-bottom: 6px;">Signal</span>'
-        f'{escape(piece.signal_block.strip())}'
-        f'</div>'
-    )
-
-
-def _render_relevance_note_html(piece: Piece) -> str:
-    """Render the deterministic 'why this, now' line for email, when present."""
-    note = getattr(piece, "relevance_note", None)
-    if not note or not note.strip():
-        return ""
-    return (
-        f'<p style="font-family: Helvetica Neue, Arial, sans-serif; font-size: 13px; '
-        f'color: #888; margin: 4px 0 12px;">{escape(note.strip())}</p>'
-    )
-
-
-def _render_structured_abstract_html(piece: Piece) -> str:
-    """Render the structured abstract as inline-styled HTML for email."""
-    if not piece.structured_abstract:
-        return ""
-    sa = piece.structured_abstract
-    items = []
-    label_style = "font-weight: 700; font-size: 12px; text-transform: uppercase; letter-spacing: 0.5px; color: #000;"
-    for key, label in [
-        ("what_they_did", "What they did"),
-        ("key_result", "Key result"),
-        ("why_it_matters", "Why it matters"),
-    ]:
-        if sa.get(key):
-            items.append(
-                f'<li style="margin-bottom: 6px;">'
-                f'<span style="{label_style}">{label}</span> &mdash; '
-                f'{escape(sa[key])}'
-                f'</li>'
-            )
-    if not items:
-        return ""
-    return (
-        f'<ul style="list-style: none; padding: 0; margin: 0 0 16px; '
-        f'font-size: 15px; color: #333;">{"".join(items)}</ul>'
-    )
-
-
 def _extract_first_paragraph(content: str) -> str:
     """Extract the first non-header paragraph from content."""
     paragraphs = content.split("\n\n")
@@ -244,6 +201,9 @@ def _extract_first_paragraph(content: str) -> str:
             continue
         # Skip section headers
         if para.startswith("## ") or (para.startswith("**") and para.endswith("**")):
+            continue
+        # Skip markdown lists: not prose, and they render badly as a teaser
+        if para.startswith(("- ", "* ")):
             continue
         return para
     return ""
@@ -301,11 +261,8 @@ def _content_to_html(content: str) -> str:
 
 def render_edition_text(edition: Edition, web_base_url: str) -> str:
     """
-    Render edition to plain text.
-
-    Hybrid layout:
-    - Lead piece (index 0): rendered in full
-    - Secondary pieces (index 1+): hook + first paragraph + "Read more:" link
+    Render edition to plain text. Mirrors the HTML: every piece is a preview
+    (hook + key result + meta + link to the full piece on the web).
     """
     lines = []
     lines.append("=" * 50)
@@ -328,34 +285,12 @@ def render_edition_text(edition: Edition, web_base_url: str) -> str:
         lines.append("")
         lines.append(piece.hook)
         lines.append("")
-
-        if getattr(piece, "relevance_note", None) and piece.relevance_note.strip():
-            lines.append(piece.relevance_note.strip())
+        summary = _preview_summary(piece)
+        if summary:
+            lines.append(f"Key result: {summary}")
             lines.append("")
-
-        if piece.structured_abstract:
-            sa = piece.structured_abstract
-            for key, label in [
-                ("what_they_did", "What they did"),
-                ("key_result", "Key result"),
-                ("why_it_matters", "Why it matters"),
-            ]:
-                if sa.get(key):
-                    lines.append(f"  {label} — {sa[key]}")
-            lines.append("")
-
-        body = strip_leading_hook(piece.content, piece.hook)
-        if i == 0:
-            # Lead: full content
-            lines.append(body)
-        else:
-            # Secondary: first paragraph + read more link
-            first_paragraph = _extract_first_paragraph(body)
-            if first_paragraph:
-                lines.append(first_paragraph)
-            lines.append("")
-            read_more_url = f"{web_base_url}/editions/{edition.week}.html#{piece.paper_id}"
-            lines.append(f"Read more: {read_more_url}")
+        lines.append(_preview_meta(piece))
+        lines.append(f"Read the full piece: {_read_url(piece, edition.week, web_base_url)}")
 
     if edition.quick_takes:
         lines.append("")
@@ -379,6 +314,23 @@ def render_edition_text(edition: Edition, web_base_url: str) -> str:
     return "\n".join(lines)
 
 
+def generate_edition_preheader(edition: Edition) -> str:
+    """
+    Inbox preview text (the line under the subject). The subject already carries
+    the lead hook, so this lists what else is inside.
+    """
+    others = [p.title for p in edition.pieces[1:]]
+    n_qt = len(edition.quick_takes)
+    if others:
+        text = "Also inside: " + " · ".join(others)
+        if n_qt:
+            text += f" · plus {n_qt} quick take{'s' if n_qt != 1 else ''}"
+        return text
+    if edition.pieces:
+        return _preview_summary(edition.pieces[0])
+    return ""
+
+
 # ── Buttondown API ────────────────────────────────────────────────────
 
 
@@ -388,11 +340,15 @@ async def _post_to_buttondown(
     api_key: str,
     subject: str,
     body: str,
+    description: Optional[str] = None,
 ) -> dict:
     """
     POST an email to Buttondown for immediate send. Decorated with api_retry so transient
     network errors (connection refused, timeouts) are retried automatically.
     """
+    payload = {"subject": subject, "body": body, "status": "about_to_send"}
+    if description:
+        payload["description"] = description
     async with httpx.AsyncClient() as client:
         response = await client.post(
             f"{api_url}/v1/emails",
@@ -401,11 +357,7 @@ async def _post_to_buttondown(
                 "Content-Type": "application/json",
                 "X-Buttondown-Live-Dangerously": "true",
             },
-            json={
-                "subject": subject,
-                "body": body,
-                "status": "about_to_send",
-            },
+            json=payload,
         )
         response.raise_for_status()
         return response.json()
@@ -429,18 +381,33 @@ async def send_edition_email(
 
     html = render_edition_html(edition, web_base_url)
     subject = generate_edition_subject(edition)
+    preheader = generate_edition_preheader(edition)
 
     errors: List[str] = []
     buttondown_id: Optional[str] = None
     sent = False
 
     try:
-        data = await _post_to_buttondown(
-            api_url=config.api_url,
-            api_key=config.api_key,
-            subject=subject,
-            body=html,
-        )
+        try:
+            data = await _post_to_buttondown(
+                api_url=config.api_url,
+                api_key=config.api_key,
+                subject=subject,
+                body=html,
+                description=preheader,
+            )
+        except httpx.HTTPStatusError as e:
+            # If Buttondown rejects the payload, retry once without the preview
+            # text rather than lose the send.
+            if not preheader or e.response.status_code not in (400, 422):
+                raise
+            logger.warning(f"Buttondown rejected description ({e}); retrying without it")
+            data = await _post_to_buttondown(
+                api_url=config.api_url,
+                api_key=config.api_key,
+                subject=subject,
+                body=html,
+            )
         buttondown_id = data.get("id")
         sent = True
         logger.info(

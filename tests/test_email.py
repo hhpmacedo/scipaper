@@ -11,6 +11,7 @@ from .conftest import run_async
 from scipaper.publish.email import (
     ButtondownConfig,
     _content_to_html,
+    generate_edition_preheader,
     render_edition_html,
     render_edition_text,
     send_edition_email,
@@ -59,42 +60,55 @@ def make_edition(**kwargs):
 WEB_BASE_URL = "https://signal.example.com"
 
 
-class TestHybridRendering:
-    """Tests for the hybrid HTML rendering: lead full, secondary as preview."""
+class TestPreviewRendering:
+    """Every piece, lead included, renders as a preview: hook + key result + link."""
 
-    def test_lead_piece_rendered_in_full(self):
-        """Lead piece (index 0) should render full content."""
+    def test_lead_piece_rendered_as_preview(self):
         lead = make_piece(paper_id="lead-id", title="Lead Paper", hook="Lead hook.")
-        secondary = make_piece(paper_id="sec-id", title="Secondary Paper", hook="Secondary hook.")
+        lead.structured_abstract = {"key_result": "Accuracy rose from 40% to 90%."}
+        edition = make_edition(pieces=[lead, make_piece(paper_id="sec-id")])
+
+        html = render_edition_html(edition, WEB_BASE_URL)
+
+        assert "Lead hook." in html
+        assert "Accuracy rose from 40% to 90%." in html
+        assert f"{WEB_BASE_URL}/editions/2026-W10.html#lead-id" in html
+        # Body text stays on the web
+        assert "Approach text." not in html
+
+    def test_every_piece_links_to_web(self):
+        lead = make_piece(paper_id="lead-id")
+        secondary = make_piece(paper_id="sec-id")
         edition = make_edition(pieces=[lead, secondary])
 
         html = render_edition_html(edition, WEB_BASE_URL)
 
-        # Lead content should be present in full
-        assert "Problem text." in html
-        assert "Approach text." in html
-
-    def test_secondary_piece_rendered_as_preview(self):
-        """Secondary pieces (index 1+) should show hook + first paragraph + 'Read more' link."""
-        lead = make_piece(paper_id="lead-id", title="Lead Paper", hook="Lead hook.")
-        secondary = make_piece(paper_id="sec-id", title="Secondary Paper", hook="Secondary hook.")
-        edition = make_edition(pieces=[lead, secondary])
-
-        html = render_edition_html(edition, WEB_BASE_URL)
-
-        # "Read more" link should appear for secondary
-        assert "Read more" in html
-        # Link should point to the web archive URL with paper anchor
+        assert html.count("Read the full piece") == 2
         assert f"{WEB_BASE_URL}/editions/2026-W10.html#sec-id" in html
 
-    def test_single_piece_rendered_in_full(self):
-        """Single piece edition: piece rendered fully, no 'Read more' link."""
-        edition = make_edition(pieces=[make_piece(paper_id="only-id")])
+    def test_title_links_to_web_anchor(self):
+        edition = make_edition(pieces=[make_piece(paper_id="only-id", title="Only Paper")])
+        html = render_edition_html(edition, WEB_BASE_URL)
+        assert f'href="{WEB_BASE_URL}/editions/2026-W10.html#only-id"' in html
+        assert ">Only Paper</a>" in html
+
+    def test_summary_falls_back_to_signal_block_then_first_paragraph(self):
+        with_signal = make_piece(paper_id="a")
+        with_signal.signal_block = "Agents now debug their own data. More detail here."
+        bare = make_piece(paper_id="b")
+        edition = make_edition(pieces=[with_signal, bare])
 
         html = render_edition_html(edition, WEB_BASE_URL)
 
-        assert "Problem text." in html
-        assert "Read more" not in html
+        assert "Agents now debug their own data." in html
+        assert "More detail here." not in html
+        assert "More problem text." in html  # first prose paragraph fallback for `bare`
+
+    def test_reading_time_shown(self):
+        piece = make_piece()
+        piece.word_count = 1150
+        html = render_edition_html(make_edition(pieces=[piece]), WEB_BASE_URL)
+        assert "5 min read" in html
 
     def test_relevance_note_rendered_when_present(self):
         lead = make_piece(paper_id="lead-id")
@@ -103,7 +117,7 @@ class TestHybridRendering:
 
         html = render_edition_html(edition, WEB_BASE_URL)
 
-        assert "Why now: 120 upvotes on Hugging Face Papers." in html
+        assert "Why now: 120 upvotes on Hugging Face Papers" in html
 
     def test_no_relevance_note_when_absent(self):
         lead = make_piece(paper_id="lead-id")
@@ -153,29 +167,11 @@ class TestHybridRendering:
         assert "This week, one clear throughline about agents." in html
 
 
-    def test_email_html_does_not_duplicate_hook(self):
-        # NOTE: like the web renderer, the hook legitimately appears more
-        # than once in the email (the issue-summary fallback line and the
-        # italic hook byline), so a whole-page count == 1 assertion cannot
-        # hold regardless of this fix. What the fix changes is whether the
-        # hook is ALSO duplicated as the opening paragraph of the rendered
-        # content — scope the assertion to that region. Use a single-piece
-        # edition so it renders through the full (lead) renderer.
-        hook = "Models fail on most realistic tasks."
-        content = (
-            f"{hook}\n\n"
-            "## The Problem\nProblem text.\n\n"
-            "## What They Did\nApproach text.\n\n"
-            "## The Results\nResults text.\n\n"
-            "## Why It Matters\nMatters text."
-        )
-        piece = make_piece(hook=hook, content=content)
-        edition = make_edition(pieces=[piece])
-
+    def test_body_markdown_never_reaches_email(self):
+        content = "## The Problem\n\n- **Forced choice.** item\n- other"
+        edition = make_edition(pieces=[make_piece(content=content)])
         html = render_edition_html(edition, WEB_BASE_URL)
-
-        content_region = html.split('<div style="font-size: 16px;">', 1)[1].split('</div>', 1)[0]
-        assert hook not in content_region
+        assert "**" not in html
 
 
 class TestPlainTextRendering:
@@ -190,23 +186,25 @@ class TestPlainTextRendering:
         assert "Issue #1" in text
         assert "2026-W10" in text
 
-    def test_lead_piece_full_content(self):
-        """Lead piece content should appear in full in plain text."""
-        edition = make_edition(pieces=[make_piece()])
-        text = render_edition_text(edition, WEB_BASE_URL)
+    def test_lead_piece_is_preview(self):
+        """Lead piece shows title, hook and key result, not the full body."""
+        piece = make_piece()
+        piece.structured_abstract = {"key_result": "It worked."}
+        text = render_edition_text(make_edition(pieces=[piece]), WEB_BASE_URL)
 
         assert "TEST PIECE" in text
-        assert "Problem text." in text
+        assert "Key result: It worked." in text
+        assert "Approach text." not in text
 
-    def test_secondary_piece_truncated_with_link(self):
-        """Secondary pieces should show hook + first paragraph + link in plain text."""
+    def test_every_piece_has_link(self):
+        """Every piece should end with a link to the full piece on the web."""
         lead = make_piece(paper_id="lead-id", title="Lead Paper", hook="Lead hook.")
         secondary = make_piece(paper_id="sec-id", title="Secondary Paper", hook="Secondary hook.")
         edition = make_edition(pieces=[lead, secondary])
 
         text = render_edition_text(edition, WEB_BASE_URL)
 
-        assert "Read more:" in text
+        assert text.count("Read the full piece:") == 2
         assert f"{WEB_BASE_URL}/editions/2026-W10.html#sec-id" in text
 
     def test_quick_takes_present(self):
@@ -252,6 +250,24 @@ class TestPlainTextRendering:
         text = render_edition_text(edition, WEB_BASE_URL)
 
         assert "This week" not in text
+
+
+class TestPreheader:
+    def test_lists_other_pieces_and_quick_takes(self):
+        edition = make_edition(pieces=[
+            make_piece(paper_id="a", title="Lead"),
+            make_piece(paper_id="b", title="Second"),
+            make_piece(paper_id="c", title="Third"),
+        ])
+        assert generate_edition_preheader(edition) == (
+            "Also inside: Second · Third · plus 1 quick take"
+        )
+
+    def test_single_piece_uses_key_result(self):
+        piece = make_piece()
+        piece.structured_abstract = {"key_result": "It worked."}
+        edition = make_edition(pieces=[piece], quick_takes=[])
+        assert generate_edition_preheader(edition) == "It worked."
 
 
 class TestButtondownConfig:
@@ -317,6 +333,7 @@ class TestSendEditionEmail:
         assert "subject" in payload
         assert "body" in payload
         assert payload["status"] == "about_to_send"
+        assert payload["description"] == generate_edition_preheader(edition)
 
     def test_delivery_report_on_success(self):
         """Successful send should return a DeliveryReport with sent=True."""
@@ -363,6 +380,35 @@ class TestSendEditionEmail:
 
         assert report.sent is False
         assert len(report.errors) > 0
+
+
+    def test_retries_without_description_on_400(self):
+        """If Buttondown rejects the payload, resend once without the preview text."""
+        import httpx
+
+        edition = make_edition()
+        config = ButtondownConfig(api_key="bd_test_key")
+
+        ok = MagicMock()
+        ok.json.return_value = {"id": "email-1"}
+        ok.raise_for_status = MagicMock()
+        bad = MagicMock()
+        bad.raise_for_status = MagicMock(side_effect=httpx.HTTPStatusError(
+            "400", request=MagicMock(), response=MagicMock(status_code=400),
+        ))
+
+        with patch("httpx.AsyncClient") as mock_client_cls:
+            mock_client = AsyncMock()
+            mock_client_cls.return_value.__aenter__ = AsyncMock(return_value=mock_client)
+            mock_client_cls.return_value.__aexit__ = AsyncMock(return_value=False)
+            mock_client.post = AsyncMock(side_effect=[bad, ok])
+
+            report = run_async(send_edition_email(edition, config, WEB_BASE_URL))
+
+        assert report.sent is True
+        first, second = [c[1]["json"] for c in mock_client.post.call_args_list]
+        assert "description" in first
+        assert "description" not in second
 
 
 class TestContentToHtml:
