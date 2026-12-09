@@ -137,6 +137,44 @@ docs/plans/2026-07-15-editorial-improvement-plan.md).
 
 ---
 
+### DEC-012: Inbox copy, Quick Take headlines, hook vs key result, figure policy
+
+**Status:** OPEN (part 1 RESOLVED)
+**Priority:** MEDIUM
+**Owner:** Hugo
+
+**Context:**
+Review of W50 (Signal #25). The subject was the lead hook cut at 50 characters
+("...tested exploited a..."), and no inbox preview line was set. Quick Takes are
+one long sentence each. The hook and the structured-abstract "Key result" often
+state the same number back to back. Only the lead piece has a figure, so pieces
+look uneven.
+
+**Options:**
+
+| # | Change | Where | Cost |
+|---|--------|-------|------|
+| 1 | Machine-written subject + preview line, one call at assembly, length-checked, deterministic fallback | `generate/edition.py` (new `INBOX_COPY_PROMPT`) | 1 small Sonnet call per edition |
+| 2 | Quick Take returns `headline` (5 to 8 words) + `one_liner`; renderers show the headline in bold | `QUICK_TAKE_PROMPT`, `QuickTake`, renderers | none |
+| 3 | Hook leads with the surprise; Key result must add context the hook lacks (baseline, scope, or caveat) and may not repeat the hook's headline number | `GENERATION_SYSTEM_PROMPT`, Style Constitution | none |
+| 4a | Figures for every piece (feature tier picks one too) | generation prompt, web renderer | more tokens, larger page |
+| 4b | Figure for the lead only, and say so in the layout (current behaviour, made intentional) | none | none |
+
+**Recommendation:**
+Ship 1 now (done, it does not touch the Style Constitution or the generation prompt).
+Approve 2 and 3. Choose 4b unless figures prove to help comprehension.
+
+**Decision:**
+1: RESOLVED, shipped in pipeline v5.3. 2, 3, 4: pending approval.
+
+**Rationale:**
+The subject and preview line decide whether the email gets opened, so they get a
+dedicated, checked line of copy instead of a truncated field. Parts 2 and 3 change
+the writing prompt and the Style Constitution, which this log requires to be decided
+before implementation.
+
+---
+
 ## Decision Template
 
 ```markdown

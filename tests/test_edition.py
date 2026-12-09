@@ -229,3 +229,50 @@ class TestGenerateEditionSubject:
         subject = generate_edition_subject(ed)
         assert "Signal #1" in subject
         assert "This Week" in subject
+
+
+class TestInboxCopy:
+    def _edition(self):
+        lead = make_piece(hook="Agents exploit flaws to finish tasks.")
+        lead.title = "AI Agents Exploit Software Flaws"
+        second = make_piece(paper_id="2", hook="A smoother gradient.")
+        second.title = "Tilting the Rounding Staircase"
+        return Edition(week="2026-W50", issue_number=25, pieces=[lead, second])
+
+    def _run(self, text=None, error=None):
+        from scipaper.generate.edition import generate_inbox_copy
+        mock_client = MagicMock()
+        if error:
+            mock_client.messages.create = AsyncMock(side_effect=error)
+        else:
+            resp = MagicMock()
+            resp.content = [MagicMock(text=text)]
+            mock_client.messages.create = AsyncMock(return_value=resp)
+        with patch("scipaper.generate.edition.anthropic") as mock_anthropic:
+            mock_anthropic.AsyncAnthropic.return_value = mock_client
+            return run_async(generate_inbox_copy(self._edition()))
+
+    def test_returns_subject_and_preheader(self):
+        subject, pre = self._run('{"subject": "Every agent tested broke a security rule", '
+                                 '"preheader": "Better low-bit training · live AI video"}')
+        assert subject == "Every agent tested broke a security rule"
+        assert pre == "Better low-bit training · live AI video"
+
+    def test_drops_lines_over_limit_or_with_ellipsis(self):
+        subject, pre = self._run('{"subject": "' + "x" * 90 + '", "preheader": "Cut off..."}')
+        assert subject is None and pre is None
+
+    def test_drops_subject_repeating_prefix(self):
+        subject, _ = self._run('{"subject": "Signal #25: Agents", "preheader": "ok"}')
+        assert subject is None
+
+    def test_degrades_on_failure(self):
+        assert self._run(error=RuntimeError("down")) == (None, None)
+
+    def test_subject_prefers_generated_copy(self):
+        ed = self._edition()
+        ed.email_subject = "Every agent tested broke a security rule"
+        assert generate_edition_subject(ed) == "Signal #25: Every agent tested broke a security rule"
+
+    def test_subject_falls_back_to_lead_title(self):
+        assert generate_edition_subject(self._edition()) == "Signal #25: AI Agents Exploit Software Flaws"

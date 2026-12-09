@@ -14,7 +14,12 @@ from typing import List, Optional
 
 import httpx
 
-from ..generate.edition import Edition, QuickTake, generate_edition_subject
+from ..generate.edition import (
+    PREHEADER_MAX_CHARS,
+    Edition,
+    QuickTake,
+    generate_edition_subject,
+)
 from ..generate.writer import Piece
 from ..retry import api_retry
 from ..text_utils import strip_leading_hook
@@ -282,16 +287,24 @@ def render_edition_text(edition: Edition, web_base_url: str) -> str:
 
 def generate_edition_preheader(edition: Edition) -> str:
     """
-    Inbox preview text (the line under the subject). The subject already carries
-    the lead hook, so this lists what else is inside.
+    Inbox preview text (the line under the subject). Uses the machine-written
+    `email_preheader` when present; otherwise lists what else is inside, shortened
+    to fit what inboxes show (~110 characters).
     """
+    if getattr(edition, "email_preheader", None):
+        return edition.email_preheader
     others = [p.title for p in edition.pieces[1:]]
     n_qt = len(edition.quick_takes)
+    qt = f"{n_qt} quick take{'s' if n_qt != 1 else ''}" if n_qt else ""
     if others:
-        text = "Also inside: " + " · ".join(others)
-        if n_qt:
-            text += f" · plus {n_qt} quick take{'s' if n_qt != 1 else ''}"
-        return text
+        full = "Also inside: " + " · ".join(others) + (f" · plus {qt}" if qt else "")
+        if len(full) <= PREHEADER_MAX_CHARS:
+            return full
+        rest = len(others) - 1
+        short = f"Also inside: {others[0]}" + (f" · and {rest} more stories" if rest else "")
+        if len(short) <= PREHEADER_MAX_CHARS:
+            return short
+        return f"{len(others)} more stories" + (f" and {qt}" if qt else "") + " inside"
     if edition.pieces:
         return _preview_summary(edition.pieces[0])
     return ""

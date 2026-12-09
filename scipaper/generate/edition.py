@@ -6,7 +6,7 @@ import json
 import logging
 import re
 from dataclasses import dataclass, field
-from typing import List, Optional
+from typing import List, Optional, Tuple
 from datetime import datetime, timezone
 
 import anthropic
@@ -57,6 +57,28 @@ This week's pieces (hook — signal block):
 Return ONLY the note text, no preamble, no heading."""
 
 
+INBOX_COPY_PROMPT = """You write the inbox copy for Signal, a weekly newsletter that explains AI research to software engineers and PMs who use AI daily but don't read papers.
+
+Write two lines:
+1. "subject": the email subject after the fixed prefix "Signal #N: ". At most {subject_max} characters. About the lead piece. Make a reader want to open it: state the surprising finding plainly, as a complete phrase. No clickbait, no questions, no hype words ("revolutionary", "breakthrough", "game-changing"), no trailing ellipsis.
+2. "preheader": the preview line inboxes show under the subject. At most {preheader_max} characters. Say what else is inside: two to four short topic labels for the other pieces (2 to 5 words each, plain language, not their full titles), separated by " · ". Do not repeat the subject.
+
+Lead piece:
+- Title: {lead_title}
+- Hook: {lead_hook}
+
+Other pieces (title — hook):
+{others_block}
+
+Quick takes: {n_quick_takes}
+
+Return ONLY a JSON object:
+{{"subject": "...", "preheader": "..."}}"""
+
+SUBJECT_MAX_CHARS = 78
+PREHEADER_MAX_CHARS = 110
+
+
 @dataclass
 class QuickTake:
     """Brief summary for runners-up papers."""
@@ -89,6 +111,10 @@ class Edition:
 
     # Machine-generated connective throughline shown at the top of the edition.
     editor_note: Optional[str] = None
+
+    # Machine-written inbox copy; renderers fall back to deterministic text when None.
+    email_subject: Optional[str] = None  # without the "Signal #N: " prefix
+    email_preheader: Optional[str] = None
 
     def __post_init__(self):
         if self.created_at is None:
@@ -180,6 +206,8 @@ async def assemble_edition(
     edition.editor_note = await generate_editor_note(
         edition.pieces, config, recent_editions=recent_editions
     )
+
+    edition.email_subject, edition.email_preheader = await generate_inbox_copy(edition)
 
     # Non-fatal length check: logs a warning if over budget but never blocks
     # publishing.
@@ -315,6 +343,58 @@ async def generate_editor_note(
         return None
 
 
+def _subject_prefix(edition: Edition) -> str:
+    return f"Signal #{edition.issue_number}: "
+
+
+async def generate_inbox_copy(edition: Edition) -> Tuple[Optional[str], Optional[str]]:
+    """
+    Write the email subject and inbox preview line in one call.
+
+    Degradable: returns (None, None) on any failure, and drops either line if it
+    breaks its length limit, so the renderers use their deterministic fallbacks.
+    Never raises: it cannot block a publish.
+    """
+    if not edition.pieces:
+        return None, None
+    lead, others = edition.pieces[0], edition.pieces[1:]
+    subject_max = SUBJECT_MAX_CHARS - len(_subject_prefix(edition))
+    prompt = INBOX_COPY_PROMPT.format(
+        subject_max=subject_max,
+        preheader_max=PREHEADER_MAX_CHARS,
+        lead_title=lead.title,
+        lead_hook=lead.hook,
+        others_block="\n".join(f"- {p.title} — {p.hook}" for p in others) or "- (none)",
+        n_quick_takes=len(edition.quick_takes),
+    )
+    try:
+        signal_config = get_config()
+        client = anthropic.AsyncAnthropic(api_key=signal_config.anthropic_api_key)
+        response = await client.messages.create(
+            model=signal_config.llm_model,
+            max_tokens=512,
+            messages=[{"role": "user", "content": prompt}],
+        )
+        raw = extract_anthropic_text(response)
+        match = re.search(r"\{.*\}", raw, re.DOTALL)
+        data = json.loads(match.group()) if match else {}
+    except Exception as e:
+        logger.warning(f"Inbox copy generation failed ({e}); using fallback subject/preview")
+        return None, None
+
+    def _clean(value, limit):
+        text = re.sub(r"\s+", " ", str(value or "")).strip().strip('"')
+        if not text or len(text) > limit or text.endswith(("...", "…")):
+            return None
+        return text
+
+    subject = _clean(data.get("subject"), subject_max)
+    if subject and subject.lower().startswith("signal #"):
+        subject = None  # model repeated the prefix
+    preheader = _clean(data.get("preheader"), PREHEADER_MAX_CHARS)
+    return subject, preheader
+
+
 def _fallback_quick_take(paper: ScoredPaper) -> QuickTake:
     """Generate a quick take from abstract without LLM (fallback only)."""
     abstract = paper.paper.abstract
@@ -333,20 +413,20 @@ def _fallback_quick_take(paper: ScoredPaper) -> QuickTake:
     )
 
 
-SUBJECT_MAX_CHARS = 78
-
-
 def generate_edition_subject(edition: Edition) -> str:
     """
     Email subject line for the edition.
 
-    Format: "Signal #{n}: {lead piece title}". The lead title is written to stand
+    Format: "Signal #{n}: {subject}", where subject is the machine-written
+    `email_subject` when present, else the lead piece title. The lead title is written to stand
     alone, unlike the hook, which was cut mid-sentence at 50 characters
     ("...tested exploited a..."). Long titles are cut at a word boundary.
     """
+    if edition.email_subject:
+        return _subject_prefix(edition) + edition.email_subject
     if edition.pieces:
         lead = edition.pieces[0]
-        prefix = f"Signal #{edition.issue_number}: "
+        prefix = _subject_prefix(edition)
         text = (lead.title or lead.hook or "").strip()
         budget = SUBJECT_MAX_CHARS - len(prefix)
         if len(text) > budget:

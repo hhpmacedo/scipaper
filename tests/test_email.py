@@ -406,3 +406,18 @@ class TestSendEditionEmail:
         first, second = [c[1]["json"] for c in mock_client.post.call_args_list]
         assert "description" in first
         assert "description" not in second
+
+
+class TestPreheaderFallbacks:
+    def test_uses_generated_preheader(self):
+        edition = make_edition()
+        edition.email_preheader = "Better low-bit training · live AI video"
+        assert generate_edition_preheader(edition) == "Better low-bit training · live AI video"
+
+    def test_long_titles_are_shortened_to_fit(self):
+        pieces = [make_piece(paper_id=str(i), title=f"A Fairly Long Research Title Number {i} About Things")
+                  for i in range(4)]
+        edition = make_edition(pieces=pieces)
+        pre = generate_edition_preheader(edition)
+        assert len(pre) <= 110
+        assert pre == "Also inside: A Fairly Long Research Title Number 1 About Things · and 2 more stories"
