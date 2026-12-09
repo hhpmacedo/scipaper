@@ -206,6 +206,56 @@ def check_repeated_hook(piece: Piece) -> Optional[StyleIssue]:
     return None
 
 
+# Phrases the writer uses when its source text stopped before the paper's numbers.
+# A piece like that should not ship as a feature: rejecting it promotes a backup.
+_MISSING_RESULTS = re.compile(
+    r"(?:\b(?:available|provided|reviewed|supplied)\s+(?:paper\s+)?text\b"
+    r"|\btext\s+(?:available|provided|reviewed|supplied)\b"
+    r"|\btext\s+reviewed\s+here\b"
+    r"|\bends\s+before\s+the\s+(?:experiment|result|evaluation)"
+    r"|\breports\s+no\s+(?:accuracy|benchmark|underlying|experimental)\b"
+    r"|\bcontains\s+no\s+(?:benchmark|experimental)\s+(?:numbers|results)\b)",
+    re.IGNORECASE,
+)
+
+
+def check_missing_results(piece: Piece) -> Optional[StyleIssue]:
+    """Error if the piece says its source text lacked the paper's results."""
+    fields = [piece.content or "", piece.signal_block or ""]
+    fields += [str(v) for v in (piece.structured_abstract or {}).values()]
+    for text in fields:
+        m = _MISSING_RESULTS.search(text)
+        if m:
+            start = max(0, m.start() - 40)
+            return StyleIssue(
+                severity="error",
+                issue_type="missing_results",
+                location="content",
+                description=f"Piece says its source lacked results: '...{text[start:m.end() + 40]}...'",
+                suggestion="Regenerate from the full paper, or drop the piece for a backup.",
+            )
+    return None
+
+
+def check_section_leaks(piece: Piece) -> List[StyleIssue]:
+    """Warn when audience framing ('For builders', 'For decision-makers') appears
+    outside 'Why It Matters', where the structure says it belongs."""
+    issues = []
+    for m in re.finditer(r"(?ms)^##\s*(.+?)\s*$(.*?)(?=^##\s|\Z)", piece.content or ""):
+        heading, body = m.group(1).strip(), m.group(2)
+        if heading.lower().startswith("why it matters"):
+            continue
+        if re.search(r"\bFor (?:builders|decision-makers|organi[sz]ations)\b", body):
+            issues.append(StyleIssue(
+                severity="warning",
+                issue_type="section_leak",
+                location=heading,
+                description=f"Audience framing appears in '{heading}' instead of 'Why It Matters'.",
+                suggestion="Move builder/decision-maker implications to 'Why It Matters'.",
+            ))
+    return issues
+
+
 async def check_style_compliance(
     piece: Piece,
     config: Optional[StyleConfig] = None,
@@ -226,6 +276,12 @@ async def check_style_compliance(
     hook_issue = check_repeated_hook(piece)
     if hook_issue:
         issues.append(hook_issue)
+
+    missing_results = check_missing_results(piece)
+    if missing_results:
+        issues.append(missing_results)
+
+    issues.extend(check_section_leaks(piece))
 
     word_count, word_count_ok = _check_word_count(piece.content, config)
     if not word_count_ok:

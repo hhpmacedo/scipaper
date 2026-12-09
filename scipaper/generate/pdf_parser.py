@@ -171,11 +171,15 @@ class PyMuPDFParser:
 
     def _find_figure_caption(self, page_text: str, fallback_index: int) -> tuple:
         """Find a 'Figure N: caption' line in page text. Returns (caption, index)."""
+        # Captions wrap across PDF lines: take text up to a blank line (or the
+        # next figure/table label), join the wrapped lines, and cap the length.
         match = re.search(
-            r'(?i)fig(?:ure)?\.?\s*(\d+)[.:]\s*(.+?)(?:\n|$)', page_text
+            r'(?is)fig(?:ure)?\.?\s*(\d+)[.:]\s*(.+?)(?=\n\s*\n|\n\s*(?:fig(?:ure)?|table)\.?\s*\d+[.:]|$)',
+            page_text,
         )
         if match:
-            return match.group(2).strip(), int(match.group(1))
+            caption = re.sub(r"\s+", " ", match.group(2)).strip()[:400]
+            return caption, int(match.group(1))
         return "", fallback_index
 
     def _extract_title(self, first_page: str) -> str:

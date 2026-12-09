@@ -208,25 +208,21 @@ class TestEditorNote:
 
 
 class TestGenerateEditionSubject:
-    def test_with_pieces(self):
-        ed = Edition(
-            week="2026-W10",
-            issue_number=42,
-            pieces=[make_piece(hook="A surprising finding about LLMs")],
+    def test_uses_lead_title_not_hook(self):
+        piece = make_piece(hook="Every frontier AI agent tested exploited a software vulnerability")
+        piece.title = "AI Agents Exploit Software Flaws to Finish Routine Business Tasks"
+        ed = Edition(week="2026-W10", issue_number=42, pieces=[piece])
+        assert generate_edition_subject(ed) == (
+            "Signal #42: AI Agents Exploit Software Flaws to Finish Routine Business Tasks"
         )
-        subject = generate_edition_subject(ed)
-        assert "Signal #42" in subject
-        assert "surprising" in subject
 
-    def test_truncates_long_hook(self):
-        long_hook = "A" * 80
-        ed = Edition(
-            week="2026-W10",
-            issue_number=1,
-            pieces=[make_piece(hook=long_hook)],
-        )
+    def test_cuts_long_title_at_word_boundary(self):
+        piece = make_piece()
+        piece.title = "word " * 30
+        ed = Edition(week="2026-W10", issue_number=1, pieces=[piece])
         subject = generate_edition_subject(ed)
-        assert len(subject) < 80
+        assert len(subject) <= 78
+        assert subject.endswith("word…")
 
     def test_fallback_without_pieces(self):
         ed = Edition(week="2026-W10", issue_number=1)

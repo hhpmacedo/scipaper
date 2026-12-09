@@ -53,15 +53,16 @@ def relevance_note(paper, prestige: Optional[dict] = None) -> str:
         clauses.append((reddit_score, "trending on r/MachineLearning"))
 
     # Prestige-lab membership: lowest priority, appended only if there's room.
-    from_top_lab = False
+    # Name the lab or author instead of a vague "top lab".
+    prestige_name = None
     if prestige is not None:
-        from .prestige import prestige_score
-        from_top_lab = prestige_score(paper, prestige) >= 1.0
+        from .prestige import prestige_match
+        prestige_name = prestige_match(paper, prestige)
 
     clauses.sort(key=lambda c: c[0], reverse=True)
     texts = [text for _, text in clauses[:MAX_CLAUSES]]
-    if from_top_lab and len(texts) < MAX_CLAUSES:
-        texts.append("from a top lab")
+    if prestige_name and len(texts) < MAX_CLAUSES:
+        texts.append(f"from {prestige_name}")
 
     if not texts:
         return ""

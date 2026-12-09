@@ -333,16 +333,24 @@ def _fallback_quick_take(paper: ScoredPaper) -> QuickTake:
     )
 
 
+SUBJECT_MAX_CHARS = 78
+
+
 def generate_edition_subject(edition: Edition) -> str:
     """
-    Generate email subject line for the edition.
+    Email subject line for the edition.
 
-    Format: "Signal #{issue_number}: {lead_piece_hook}"
+    Format: "Signal #{n}: {lead piece title}". The lead title is written to stand
+    alone, unlike the hook, which was cut mid-sentence at 50 characters
+    ("...tested exploited a..."). Long titles are cut at a word boundary.
     """
     if edition.pieces:
-        lead_hook = edition.pieces[0].hook[:50]
-        if len(edition.pieces[0].hook) > 50:
-            lead_hook = lead_hook.rsplit(' ', 1)[0] + '...'
-        return f"Signal #{edition.issue_number}: {lead_hook}"
+        lead = edition.pieces[0]
+        prefix = f"Signal #{edition.issue_number}: "
+        text = (lead.title or lead.hook or "").strip()
+        budget = SUBJECT_MAX_CHARS - len(prefix)
+        if len(text) > budget:
+            text = text[: budget - 1].rsplit(" ", 1)[0].rstrip(" ,;:-") + "…"
+        return prefix + text
 
     return f"Signal #{edition.issue_number} — This Week in AI Research"

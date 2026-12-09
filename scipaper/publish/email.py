@@ -18,6 +18,7 @@ from ..generate.edition import Edition, QuickTake, generate_edition_subject
 from ..generate.writer import Piece
 from ..retry import api_retry
 from ..text_utils import strip_leading_hook
+from .format import abs_url, reading_minutes
 
 logger = logging.getLogger(__name__)
 
@@ -64,11 +65,7 @@ def render_edition_html(edition: Edition, web_base_url: str) -> str:
 <html>
 <head><meta charset="utf-8"><meta name="viewport" content="width=device-width, initial-scale=1.0"></head>
 <body style="font-family: Georgia, 'Times New Roman', serif; max-width: 640px; margin: 0 auto; padding: 20px; color: #1a1a1a; line-height: 1.6;">
-<div style="text-align: center; padding: 20px 0; border-bottom: 2px solid #333;">
-<h1 style="margin: 0; font-size: 28px;">Signal</h1>
-<p style="margin: 4px 0 0; color: #666; font-size: 14px;">AI Research for the Curious &mdash; Issue #{edition.issue_number} &middot; {edition.week}</p>
-</div>
-
+<!-- No masthead: Buttondown's template already shows the title, tagline and date. -->
 {issue_summary_html}
 
 {"".join(pieces_html)}
@@ -84,15 +81,8 @@ def render_edition_html(edition: Edition, web_base_url: str) -> str:
     return html
 
 
-WORDS_PER_MINUTE = 230
-
-
 def _read_url(piece: Piece, week: str, web_base_url: str) -> str:
     return f"{web_base_url}/editions/{week}.html#{piece.paper_id}"
-
-
-def _reading_minutes(piece: Piece) -> int:
-    return max(1, round((piece.word_count or 0) / WORDS_PER_MINUTE))
 
 
 def _preview_summary(piece: Piece) -> str:
@@ -113,7 +103,7 @@ def _preview_meta(piece: Piece) -> str:
     note = getattr(piece, "relevance_note", None)
     if note and note.strip():
         parts.append(note.strip().rstrip("."))
-    parts.append(f"{_reading_minutes(piece)} min read")
+    parts.append(f"{reading_minutes(piece.word_count)} min read")
     return " · ".join(parts)
 
 
@@ -218,7 +208,7 @@ def _render_quick_takes_html(quick_takes: List[QuickTake]) -> str:
     for qt in quick_takes:
         qt_items.append(
             f'<li style="margin-bottom: 12px;">'
-            f'<a href="{escape(qt.paper_url)}" style="color: #1a1a1a; '
+            f'<a href="{escape(abs_url(qt.paper_url, qt.paper_id))}" style="color: #1a1a1a; '
             f'font-weight: 600; text-decoration: none;">{escape(qt.title)}</a>'
             f'<br><span style="color: #555; font-size: 14px;">{escape(qt.one_liner)}</span>'
             f'</li>'
@@ -230,30 +220,6 @@ def _render_quick_takes_html(quick_takes: List[QuickTake]) -> str:
         f'<ul style="padding-left: 20px;">{"".join(qt_items)}</ul>'
         '</div>'
     )
-
-
-def _content_to_html(content: str) -> str:
-    """Convert piece content to basic HTML paragraphs."""
-    paragraphs = content.split("\n\n")
-    html_parts = []
-    for para in paragraphs:
-        para = para.strip()
-        if not para:
-            continue
-        # Check for section headers (## Header or **Header**)
-        if para.startswith("## "):
-            header = escape(para[3:])
-            html_parts.append(
-                f'<h3 style="font-size: 18px; margin-top: 24px;">{header}</h3>'
-            )
-        elif para.startswith("**") and para.endswith("**"):
-            header = escape(para.strip("*"))
-            html_parts.append(
-                f'<h3 style="font-size: 18px; margin-top: 24px;">{header}</h3>'
-            )
-        else:
-            html_parts.append(f'<p style="margin: 12px 0;">{escape(para)}</p>')
-    return "".join(html_parts)
 
 
 # ── Plain Text Rendering ──────────────────────────────────────────────
@@ -301,7 +267,7 @@ def render_edition_text(edition: Edition, web_base_url: str) -> str:
         for qt in edition.quick_takes:
             lines.append(f"• {qt.title}")
             lines.append(f"  {qt.one_liner}")
-            lines.append(f"  {qt.paper_url}")
+            lines.append(f"  {abs_url(qt.paper_url, qt.paper_id)}")
             lines.append("")
 
     lines.append("=" * 50)

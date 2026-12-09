@@ -32,3 +32,29 @@ def prestige_score(paper, prestige: dict) -> float:
         if any(a in name for a in authors_list):
             return 1.0
     return 0.0
+
+
+# Display names for the lowercase match keys in data/prestige.json.
+LAB_DISPLAY_NAMES = {
+    "deepmind": "Google DeepMind", "google research": "Google Research", "openai": "OpenAI",
+    "anthropic": "Anthropic", "meta ai": "Meta AI", "fair": "Meta FAIR",
+    "microsoft research": "Microsoft Research", "allen institute": "the Allen Institute",
+    "ai2": "Ai2", "stanford": "Stanford", "mit": "MIT", "berkeley": "UC Berkeley",
+    "cmu": "CMU", "eth zurich": "ETH Zurich", "tsinghua": "Tsinghua", "mila": "Mila",
+}
+
+
+def prestige_match(paper, prestige: dict) -> Optional[str]:
+    """Name of the first matching prestige lab (as written in the list) or author, else None."""
+    labs = prestige.get("labs", [])
+    authors_list = prestige.get("authors", [])
+    for author in getattr(paper, "authors", []) or []:
+        aff = (getattr(author, "affiliation", None) or "").lower()
+        for lab in labs:
+            if lab.lower() in aff:
+                return LAB_DISPLAY_NAMES.get(lab.lower(), lab)
+        name = (getattr(author, "name", None) or "").lower()
+        for a in authors_list:
+            if a.lower() in name:
+                return a
+    return None

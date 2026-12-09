@@ -180,6 +180,60 @@ class TestGenerateEditionPage:
         html = generate_edition_page(ed, WebConfig())
         assert "This week in Signal" in html
 
+    def test_signal_box_drops_sentence_already_in_summary(self):
+        piece = make_piece()
+        piece.signal_block = "Capability X is emerging. It is early. It informs Y."
+        html = generate_edition_page(make_edition(pieces=[piece]), WebConfig())
+        box = html.split('<aside class="signal-block">', 1)[1].split("</aside>", 1)[0]
+        assert "Capability X is emerging." not in box
+        assert "It is early. It informs Y." in box
+
+    def test_signal_box_kept_whole_with_editor_note(self):
+        piece = make_piece()
+        piece.signal_block = "Capability X is emerging. It is early."
+        ed = make_edition(pieces=[piece], editor_note="A throughline.")
+        html = generate_edition_page(ed, WebConfig())
+        box = html.split('<aside class="signal-block">', 1)[1].split("</aside>", 1)[0]
+        assert "Capability X is emerging." in box
+
+    def test_body_markdown_rendered(self):
+        piece = make_piece()
+        piece.content = "## The Results\n\nRates [Abstract]:\n\n- **A** 20%\n- B `x` 64%"
+        html = generate_edition_page(make_edition(pieces=[piece]), WebConfig())
+        assert "<li><strong>A</strong> 20%</li>" in html
+        assert "<code>x</code>" in html
+        assert '<span class="cite">[Abstract]</span>' in html
+        assert "**" not in html.split("<style>")[0] + html.split("</style>")[1]
+
+    def test_no_inline_styles_in_body(self):
+        html = generate_edition_page(make_edition(), WebConfig())
+        content = html.split('<div class="content">', 1)[1].split("</div>", 1)[0]
+        assert "style=" not in content
+
+    def test_meta_line_short_authors_reading_time_and_abs_link(self):
+        piece = make_piece(paper_id="2612.08340v1")
+        piece.authors = ["A", "B", "C", "D", "E"]
+        piece.paper_url = "https://arxiv.org/pdf/2612.08340v1"
+        piece.word_count = 1150
+        html = generate_edition_page(make_edition(pieces=[piece]), WebConfig())
+        assert "A, B, C et al." in html and "D, E" not in html
+        assert "5 min read" in html
+        assert 'href="https://arxiv.org/abs/2612.08340v1"' in html
+        assert "arxiv.org/pdf/" not in html
+
+    def test_toc_reading_time_and_back_to_top(self):
+        html = generate_edition_page(make_edition(), WebConfig())
+        assert '<nav class="toc" id="toc">' in html
+        assert 'class="toc-time">1 min</span>' in html
+        assert 'href="#toc"' in html
+
+    def test_hero_caption_trimmed_to_sentence(self):
+        piece = make_piece()
+        piece.hero_figure_url = "https://x/fig.png"
+        piece.hero_figure_caption = "Left: the task prompt of a task in Cacti. Middle: excerpts of the"
+        html = generate_edition_page(make_edition(pieces=[piece]), WebConfig())
+        assert "<figcaption>Left: the task prompt of a task in Cacti.</figcaption>" in html
+
 
 class TestGenerateIndexPage:
     def test_valid_html(self):

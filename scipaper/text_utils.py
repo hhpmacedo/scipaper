@@ -10,12 +10,36 @@ _STRIP_SECTIONS = re.compile(
 )
 
 
-def prepare_text_for_llm(full_text: str, max_chars: int = 15000) -> str:
+# Headings that start the part of a paper holding its numbers.
+_RESULTS_HEADING = re.compile(
+    r'^\s*(?:\d+(?:\.\d+)*\.?\s+)?(?:Experiments?|Experimental\s+(?:Setup|Results|Evaluation)|'
+    r'Results?|Evaluation|Empirical\s+(?:Results|Evaluation|Study)|Main\s+Results)\b[^\n]{0,60}$',
+    re.MULTILINE | re.IGNORECASE,
+)
+
+# Budget sized so most papers reach the generator and checker whole (~15k tokens).
+# The old 15k-char cap (~4 pages) cut many papers before their results, so pieces
+# shipped saying "the text available here reports no numbers".
+DEFAULT_MAX_CHARS = 60000
+
+
+def _cut_at_sentence(text: str, limit: int) -> str:
+    if len(text) <= limit:
+        return text
+    cut = text[:limit]
+    last_period = cut.rfind(". ")
+    if last_period > limit // 2:
+        return cut[:last_period + 1]
+    return cut.rstrip()
+
+
+def prepare_text_for_llm(full_text: str, max_chars: int = DEFAULT_MAX_CHARS) -> str:
     """
     Prepare paper full text for LLM input.
 
     1. Strip References/Bibliography/Acknowledgments/Appendix sections
-    2. Truncate to max_chars at nearest sentence boundary
+    2. If still over max_chars, keep the opening and the results section rather
+       than only the opening, so pieces can report the paper's numbers.
     """
     if not full_text:
         return ""
@@ -28,13 +52,15 @@ def prepare_text_for_llm(full_text: str, max_chars: int = 15000) -> str:
     if len(full_text) <= max_chars:
         return full_text
 
-    # Truncate at sentence boundary
-    truncated = full_text[:max_chars]
-    last_period = truncated.rfind(". ")
-    if last_period > max_chars // 2:
-        return truncated[:last_period + 1]
+    head_budget = int(max_chars * 0.6)
+    results = _RESULTS_HEADING.search(full_text, head_budget)
+    if results:
+        marker = "\n\n[...]\n\n"
+        head = _cut_at_sentence(full_text[:results.start()], head_budget)
+        tail_budget = max_chars - len(head) - len(marker)
+        return head + marker + _cut_at_sentence(full_text[results.start():], tail_budget)
 
-    return truncated.rstrip()
+    return _cut_at_sentence(full_text, max_chars)
 
 
 def strip_leading_hook(content: str, hook: str) -> str:

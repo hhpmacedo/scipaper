@@ -10,7 +10,6 @@ from .conftest import run_async
 
 from scipaper.publish.email import (
     ButtondownConfig,
-    _content_to_html,
     generate_edition_preheader,
     render_edition_html,
     render_edition_text,
@@ -143,14 +142,12 @@ class TestPreviewRendering:
         html = render_edition_html(edition, WEB_BASE_URL)
         assert "Quick Takes" not in html
 
-    def test_header_contains_issue_and_week(self):
-        """Header should include Signal branding, issue number, and week."""
-        edition = make_edition()
-        html = render_edition_html(edition, WEB_BASE_URL)
-
-        assert "Signal" in html
-        assert "#1" in html
-        assert "2026-W10" in html
+    def test_no_duplicate_masthead(self):
+        """Buttondown renders the masthead; the body must not repeat it."""
+        html = render_edition_html(make_edition(), WEB_BASE_URL)
+        assert "<h1" not in html
+        assert "AI Research for the Curious" not in html
+        assert "Signal #1" in html  # issue number still in the footer
 
     def test_valid_html_structure(self):
         """Output should be valid HTML with DOCTYPE and closing tag."""
@@ -409,22 +406,3 @@ class TestSendEditionEmail:
         first, second = [c[1]["json"] for c in mock_client.post.call_args_list]
         assert "description" in first
         assert "description" not in second
-
-
-class TestContentToHtml:
-    """Tests for the _content_to_html helper (used by web.py too)."""
-
-    def test_paragraphs(self):
-        html = _content_to_html("First paragraph.\n\nSecond paragraph.")
-        assert "<p" in html
-        assert "First paragraph." in html
-        assert "Second paragraph." in html
-
-    def test_section_headers(self):
-        html = _content_to_html("## The Problem\n\nSome text.")
-        assert "<h3" in html
-        assert "The Problem" in html
-
-    def test_bold_headers(self):
-        html = _content_to_html("**The Problem**\n\nSome text.")
-        assert "<h3" in html

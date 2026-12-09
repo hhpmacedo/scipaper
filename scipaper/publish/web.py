@@ -12,7 +12,8 @@ from xml.sax.saxutils import escape as xml_escape
 
 from ..generate.edition import Edition
 from ..text_utils import strip_leading_hook
-from .email import _content_to_html
+from .format import abs_url, clean_caption, reading_minutes, short_authors
+from .markdown import find_markdown_leaks, markdown_to_html
 
 logger = logging.getLogger(__name__)
 
@@ -175,20 +176,37 @@ def append_to_manifest(edition: "Edition", config: Optional["WebConfig"] = None)
     save_manifest(entries, config)
 
 
+def _drop_first_sentence(text: str) -> str:
+    """Remove the first sentence (the one reused in the issue summary)."""
+    parts = text.split(". ", 1)
+    return parts[1].strip() if len(parts) == 2 else ""
+
+
 def generate_edition_page(edition: Edition, config: Optional[WebConfig] = None) -> str:
     """
     Generate static HTML page for a single edition.
     """
     config = config or WebConfig()
 
+    # When the issue summary is built from each signal block's first sentence, the
+    # per-piece Signal box drops that sentence so readers don't see it twice.
+    has_editor_note = bool(getattr(edition, "editor_note", None) and edition.editor_note.strip())
+
     pieces_html = []
     for i, piece in enumerate(edition.pieces):
-        content_html = _content_to_html(strip_leading_hook(piece.content, piece.hook))
-        paper_url = piece.paper_url or f"https://arxiv.org/abs/{piece.paper_id}"
-        title_html = f'<a href="{escape(paper_url)}">{escape(piece.title)}</a>'
-        authors_html = ""
+        content_html = markdown_to_html(strip_leading_hook(piece.content, piece.hook))
+        leaks = find_markdown_leaks(content_html)
+        if leaks:
+            logger.error(f"Raw markdown left in {piece.paper_id}: {leaks[:3]}")
+
+        paper_link = abs_url(piece.paper_url, piece.paper_id)
+        meta_parts = []
         if piece.authors:
-            authors_html = f'<p class="authors">{escape(", ".join(piece.authors))}</p>'
+            meta_parts.append(escape(short_authors(piece.authors)))
+        meta_parts.append(f"{reading_minutes(piece.word_count)} min read")
+        meta_parts.append(f'<a href="{escape(paper_link)}">Paper &#8599;</a>')
+        meta_html = f'<p class="piece-meta">{" &middot; ".join(meta_parts)}</p>'
+
         abstract_html = ""
         if piece.structured_abstract:
             sa = piece.structured_abstract
@@ -211,21 +229,23 @@ def generate_edition_page(edition: Edition, config: Optional[WebConfig] = None) 
                 )
         hero_figure_html = ""
         if piece.hero_figure_url:
-            caption_html = ""
-            if piece.hero_figure_caption:
-                caption_html = f'<figcaption>{escape(piece.hero_figure_caption)}</figcaption>'
+            caption = clean_caption(piece.hero_figure_caption)
+            caption_html = f"<figcaption>{escape(caption)}</figcaption>" if caption else ""
             hero_figure_html = (
                 f'<figure class="hero-figure">'
-                f'<img src="{escape(piece.hero_figure_url)}" alt="{escape(piece.hero_figure_caption or "Key figure from the paper")}" loading="lazy">'
+                f'<img src="{escape(piece.hero_figure_url)}" alt="{escape(caption or "Key figure from the paper")}" loading="lazy">'
                 f'{caption_html}'
                 f'</figure>'
             )
         signal_block_html = ""
-        if piece.signal_block and piece.signal_block.strip():
+        signal_text = (piece.signal_block or "").strip()
+        if signal_text and not has_editor_note:
+            signal_text = _drop_first_sentence(signal_text)
+        if signal_text:
             signal_block_html = (
                 f'<aside class="signal-block">'
                 f'<span class="signal-block-label">Signal</span>'
-                f'{escape(piece.signal_block.strip())}'
+                f'{escape(signal_text)}'
                 f'</aside>'
             )
         relevance_note_html = ""
@@ -234,14 +254,15 @@ def generate_edition_page(edition: Edition, config: Optional[WebConfig] = None) 
 
         pieces_html.append(
             f'<article class="piece" id="{escape(piece.paper_id)}">'
-            f'<h2>{title_html}</h2>'
-            f'{authors_html}'
+            f'<h2>{escape(piece.title)}</h2>'
+            f'{meta_html}'
             f'<p class="hook">{escape(piece.hook)}</p>'
             f'{signal_block_html}'
             f'{abstract_html}'
             f'{relevance_note_html}'
             f'{hero_figure_html}'
             f'<div class="content">{content_html}</div>'
+            f'<p class="back-to-top"><a href="#toc">&uarr; Contents</a></p>'
             f'</article>'
         )
 
@@ -252,14 +273,15 @@ def generate_edition_page(edition: Edition, config: Optional[WebConfig] = None) 
         if len(short_title) > 80:
             short_title = short_title[:77] + "..."
         toc_items.append(
-            f'<li><a href="#{escape(piece.paper_id)}">{escape(short_title)}</a></li>'
+            f'<li><a href="#{escape(piece.paper_id)}">{escape(short_title)}</a>'
+            f' <span class="toc-time">{reading_minutes(piece.word_count)} min</span></li>'
         )
     if edition.quick_takes:
         toc_items.append(
             f'<li><a href="#quick-takes">Quick Takes ({len(edition.quick_takes)} papers)</a></li>'
         )
     toc_html = (
-        f'<nav class="toc">'
+        f'<nav class="toc" id="toc">'
         f'<h2>In This Issue</h2>'
         f'<ol>{"".join(toc_items)}</ol>'
         f'</nav>'
@@ -271,7 +293,7 @@ def generate_edition_page(edition: Edition, config: Optional[WebConfig] = None) 
         for qt in edition.quick_takes:
             qt_items.append(
                 f'<li>'
-                f'<a href="{escape(qt.paper_url)}">{escape(qt.title)}</a>'
+                f'<a href="{escape(abs_url(qt.paper_url, qt.paper_id))}">{escape(qt.title)}</a>'
                 f'<p>{escape(qt.one_liner)}</p>'
                 f'</li>'
             )
@@ -337,9 +359,6 @@ header p {{ font-size: 14px; font-weight: 400; color: #000; margin-top: 8px; let
 .divider {{ border: none; border-top: 4px solid #000; margin: 0 0 40px; }}
 .piece {{ margin-bottom: 40px; padding-bottom: 30px; border-bottom: 2px solid #000; }}
 .piece h2 {{ font-family: "Helvetica Neue", Arial, sans-serif; font-size: 24px; font-weight: 900; margin-bottom: 4px; }}
-.piece h2 a {{ text-decoration: none; color: inherit; border-bottom: 2px solid #000; }}
-.piece h2 a:hover {{ color: #e63b19; border-bottom-color: #e63b19; }}
-.piece .authors {{ font-family: "Helvetica Neue", Arial, sans-serif; font-size: 14px; color: #666; margin-bottom: 12px; }}
 .hook {{ color: #333; font-style: italic; margin-top: 0; margin-bottom: 16px; }}
 .structured-abstract {{ list-style: none; padding: 0; margin: 0 0 20px; font-size: 15px; color: #333; }}
 .structured-abstract li {{ margin-bottom: 6px; }}
@@ -357,6 +376,18 @@ header p {{ font-size: 14px; font-weight: 400; color: #000; margin-top: 8px; let
 .toc a:hover {{ color: #e63b19; border-bottom-color: #e63b19; }}
 .content {{ font-size: 17px; }}
 .content p {{ margin-bottom: 14px; }}
+.content h3 {{ font-family: "Helvetica Neue", Arial, sans-serif; font-size: 15px; font-weight: 900; text-transform: uppercase; letter-spacing: 1px; margin: 32px 0 12px; }}
+.content ul, .content ol {{ margin: 0 0 16px 22px; }}
+.content li {{ margin-bottom: 6px; }}
+.content code {{ font-family: "SFMono-Regular", Menlo, Consolas, monospace; font-size: 0.85em; background: #f2f2f2; padding: 1px 4px; }}
+.cite {{ font-family: "Helvetica Neue", Arial, sans-serif; font-size: 11px; color: #999; white-space: nowrap; }}
+.piece-meta {{ font-family: "Helvetica Neue", Arial, sans-serif; font-size: 14px; color: #666; margin-bottom: 12px; }}
+.piece-meta a {{ color: #000; text-decoration: none; border-bottom: 1px solid #999; }}
+.piece-meta a:hover {{ color: #e63b19; border-bottom-color: #e63b19; }}
+.toc-time {{ font-family: "Helvetica Neue", Arial, sans-serif; font-size: 13px; color: #888; }}
+.back-to-top {{ font-family: "Helvetica Neue", Arial, sans-serif; font-size: 13px; margin-top: 24px; }}
+.back-to-top a {{ color: #666; text-decoration: none; }}
+.back-to-top a:hover {{ color: #e63b19; }}
 .signal-block {{ background: #f5f5f5; border-left: 4px solid #000; padding: 16px 20px; margin: 0 0 24px; font-size: 15px; line-height: 1.6; color: #222; }}
 .signal-block-label {{ font-family: "Helvetica Neue", Arial, sans-serif; font-size: 11px; font-weight: 700; text-transform: uppercase; letter-spacing: 2px; color: #666; display: block; margin-bottom: 6px; }}
 .issue-summary {{ margin-bottom: 40px; padding: 20px; border: 3px solid #000; background: #fff; }}

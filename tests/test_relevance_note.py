@@ -22,8 +22,8 @@ def test_relevance_note_mentions_top_lab():
     from scipaper.curate.models import Paper, Author
     p = Paper(arxiv_id="a", title="t", abstract="x",
               authors=[Author(name="X", affiliation="Google DeepMind")])
-    note = relevance_note(p, prestige={"labs": ["deepmind"], "authors": []})
-    assert note != "" and "lab" in note.lower()
+    note = relevance_note(p, prestige={"labs": ["DeepMind"], "authors": []})
+    assert note == "Why now: from Google DeepMind."
 
 
 def test_relevance_note_caps_number_of_clauses():
@@ -34,3 +34,12 @@ def test_relevance_note_caps_number_of_clauses():
     note = relevance_note(p)
     # at most 3 clauses joined (avoid a laundry list)
     assert note.count(",") + note.count(";") <= 2
+
+
+def test_relevance_note_names_lowercase_lab_key_nicely():
+    from scipaper.curate.relevance_note import relevance_note
+    from scipaper.curate.models import Paper, Author
+    p = Paper(arxiv_id="a", title="t", abstract="x",
+              authors=[Author(name="X", affiliation="Meta AI Research")])
+    note = relevance_note(p, prestige={"labs": ["meta ai"], "authors": []})
+    assert note == "Why now: from Meta AI."

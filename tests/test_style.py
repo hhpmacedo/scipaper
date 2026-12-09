@@ -175,3 +175,47 @@ def test_tier_style_config_word_budgets():
     assert feat_cfg.min_words == 400
     custom = StyleConfig(min_words=50, max_words=5000)
     assert tier_style_config("feature", custom) is custom
+
+
+def _piece(content="## The Problem\nX.", **kw):
+    p = Piece(paper_id="p", title="t", hook="h", content=content, word_count=10,
+              citations=[], generated_at="t", model_used="t")
+    for k, v in kw.items():
+        setattr(p, k, v)
+    return p
+
+
+class TestMissingResults:
+    def test_flags_truncated_source_phrases(self):
+        from scipaper.verify.style import check_missing_results
+        for text in [
+            "The paper text available for this piece ends before the experimental section.",
+            "The provided text reports no underlying scores.",
+            "It reports no accuracy or perplexity numbers.",
+        ]:
+            issue = check_missing_results(_piece(content=f"## The Results\n{text}"))
+            assert issue is not None and issue.severity == "error", text
+
+    def test_flags_structured_abstract(self):
+        from scipaper.verify.style import check_missing_results
+        p = _piece(structured_abstract={"key_result": "The text reviewed here contains no benchmark numbers."})
+        assert check_missing_results(p) is not None
+
+    def test_passes_normal_results(self):
+        from scipaper.verify.style import check_missing_results
+        p = _piece(content="## The Results\nAccuracy rose from 40% to 91% [Table 2].")
+        assert check_missing_results(p) is None
+
+
+class TestSectionLeaks:
+    def test_warns_on_audience_framing_in_results(self):
+        from scipaper.verify.style import check_section_leaks
+        p = _piece(content="## The Results\nFor builders, A is new.\n\n## Why It Matters\nFor builders, try it.")
+        issues = check_section_leaks(p)
+        assert len(issues) == 1 and issues[0].location == "The Results"
+        assert issues[0].severity == "warning"
+
+    def test_no_warning_when_only_in_why_it_matters(self):
+        from scipaper.verify.style import check_section_leaks
+        p = _piece(content="## The Results\nNumbers.\n\n## Why It Matters\nFor decision-makers, wait.")
+        assert check_section_leaks(p) == []

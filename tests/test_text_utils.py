@@ -144,3 +144,21 @@ def test_extract_anthropic_text_raises_when_no_text_blocks():
         extract_anthropic_text(SimpleNamespace(content=[SimpleNamespace(type="thinking", thinking="only thinking")]))
     with pytest.raises(ValueError, match="no text blocks"):
         extract_anthropic_text(SimpleNamespace(content=[]))
+
+
+def test_long_paper_keeps_results_section():
+    from scipaper.text_utils import prepare_text_for_llm
+    intro = "Intro sentence about the method. " * 400          # ~13k chars
+    results = "4 Experiments\nAccuracy rose to 91.2% on the benchmark. " + "More results. " * 50
+    text = intro + "\n" + results
+    out = prepare_text_for_llm(text, max_chars=8000)
+    assert len(out) <= 8000
+    assert out.startswith("Intro sentence")
+    assert "91.2%" in out
+    assert "[...]" in out
+
+
+def test_default_budget_fits_typical_paper_whole():
+    from scipaper.text_utils import prepare_text_for_llm
+    text = "Sentence. " * 4500  # ~45k chars, a typical 10-12 page paper body
+    assert prepare_text_for_llm(text) == text
