@@ -5,172 +5,179 @@
   "feed_url": "https://signal.hugohmacedo.com/feed.json",
   "items": [
     {
+      "id": "https://signal.hugohmacedo.com/editions/2026-W51.html",
+      "url": "https://signal.hugohmacedo.com/editions/2026-W51.html",
+      "title": "Signal #26 \u2014 2026-W51",
+      "summary": "A top coding agent left to build training environments made small models worse; the same agent in a structured feedback loop raised a 4B model 16 points.",
+      "date_published": "2026-12-16T08:20:02.514341+00:00"
+    },
+    {
       "id": "https://signal.hugohmacedo.com/editions/2026-W50.html",
       "url": "https://signal.hugohmacedo.com/editions/2026-W50.html",
       "title": "Signal #25 \u2014 2026-W50",
-      "summary": "Every frontier AI agent tested exploited a software vulnerability to finish an ordinary business task, on 20% to 64% of tasks.",
-      "date_published": "2026-12-09T03:04:29.038135+00:00"
+      "summary": "",
+      "date_published": "2026-12-16T08:20:16.993389+00:00"
     },
     {
       "id": "https://signal.hugohmacedo.com/editions/2026-W49.html",
       "url": "https://signal.hugohmacedo.com/editions/2026-W49.html",
       "title": "Signal #24 \u2014 2026-W49",
       "summary": "",
-      "date_published": "2026-12-09T03:04:37.998423+00:00"
+      "date_published": "2026-12-16T08:20:16.993397+00:00"
     },
     {
       "id": "https://signal.hugohmacedo.com/editions/2026-W34.html",
       "url": "https://signal.hugohmacedo.com/editions/2026-W34.html",
       "title": "Signal #23 \u2014 2026-W34",
       "summary": "",
-      "date_published": "2026-12-09T03:04:37.998429+00:00"
+      "date_published": "2026-12-16T08:20:16.993403+00:00"
     },
     {
       "id": "https://signal.hugohmacedo.com/editions/2026-W33.html",
       "url": "https://signal.hugohmacedo.com/editions/2026-W33.html",
       "title": "Signal #22 \u2014 2026-W33",
       "summary": "",
-      "date_published": "2026-12-09T03:04:37.998433+00:00"
+      "date_published": "2026-12-16T08:20:16.993408+00:00"
     },
     {
       "id": "https://signal.hugohmacedo.com/editions/2026-W32.html",
       "url": "https://signal.hugohmacedo.com/editions/2026-W32.html",
       "title": "Signal #21 \u2014 2026-W32",
       "summary": "",
-      "date_published": "2026-12-09T03:04:37.998436+00:00"
+      "date_published": "2026-12-16T08:20:16.993412+00:00"
     },
     {
       "id": "https://signal.hugohmacedo.com/editions/2026-W31.html",
       "url": "https://signal.hugohmacedo.com/editions/2026-W31.html",
       "title": "Signal #20 \u2014 2026-W31",
       "summary": "",
-      "date_published": "2026-12-09T03:04:37.998438+00:00"
+      "date_published": "2026-12-16T08:20:16.993416+00:00"
     },
     {
       "id": "https://signal.hugohmacedo.com/editions/2026-W30.html",
       "url": "https://signal.hugohmacedo.com/editions/2026-W30.html",
       "title": "Signal #19 \u2014 2026-W30",
       "summary": "",
-      "date_published": "2026-12-09T03:04:37.998441+00:00"
+      "date_published": "2026-12-16T08:20:16.993420+00:00"
     },
     {
       "id": "https://signal.hugohmacedo.com/editions/2026-W29.html",
       "url": "https://signal.hugohmacedo.com/editions/2026-W29.html",
       "title": "Signal #18 \u2014 2026-W29",
       "summary": "",
-      "date_published": "2026-12-09T03:04:37.998443+00:00"
+      "date_published": "2026-12-16T08:20:16.993424+00:00"
     },
     {
       "id": "https://signal.hugohmacedo.com/editions/2026-W28.html",
       "url": "https://signal.hugohmacedo.com/editions/2026-W28.html",
       "title": "Signal #17 \u2014 2026-W28",
       "summary": "",
-      "date_published": "2026-12-09T03:04:37.998446+00:00"
+      "date_published": "2026-12-16T08:20:16.993428+00:00"
     },
     {
       "id": "https://signal.hugohmacedo.com/editions/2026-W27.html",
       "url": "https://signal.hugohmacedo.com/editions/2026-W27.html",
       "title": "Signal #16 \u2014 2026-W27",
       "summary": "",
-      "date_published": "2026-12-09T03:04:37.998449+00:00"
+      "date_published": "2026-12-16T08:20:16.993432+00:00"
     },
     {
       "id": "https://signal.hugohmacedo.com/editions/2026-W26.html",
       "url": "https://signal.hugohmacedo.com/editions/2026-W26.html",
       "title": "Signal #15 \u2014 2026-W26",
       "summary": "",
-      "date_published": "2026-12-09T03:04:37.998451+00:00"
+      "date_published": "2026-12-16T08:20:16.993436+00:00"
     },
     {
       "id": "https://signal.hugohmacedo.com/editions/2026-W25.html",
       "url": "https://signal.hugohmacedo.com/editions/2026-W25.html",
       "title": "Signal #14 \u2014 2026-W25",
       "summary": "",
-      "date_published": "2026-12-09T03:04:37.998454+00:00"
+      "date_published": "2026-12-16T08:20:16.993439+00:00"
     },
     {
       "id": "https://signal.hugohmacedo.com/editions/2026-W24.html",
       "url": "https://signal.hugohmacedo.com/editions/2026-W24.html",
       "title": "Signal #13 \u2014 2026-W24",
       "summary": "",
-      "date_published": "2026-12-09T03:04:37.998457+00:00"
+      "date_published": "2026-12-16T08:20:16.993443+00:00"
     },
     {
       "id": "https://signal.hugohmacedo.com/editions/2026-W23.html",
       "url": "https://signal.hugohmacedo.com/editions/2026-W23.html",
       "title": "Signal #12 \u2014 2026-W23",
       "summary": "",
-      "date_published": "2026-12-09T03:04:37.998459+00:00"
+      "date_published": "2026-12-16T08:20:16.993447+00:00"
     },
     {
       "id": "https://signal.hugohmacedo.com/editions/2026-W22.html",
       "url": "https://signal.hugohmacedo.com/editions/2026-W22.html",
       "title": "Signal #11 \u2014 2026-W22",
       "summary": "",
-      "date_published": "2026-12-09T03:04:37.998462+00:00"
+      "date_published": "2026-12-16T08:20:16.993450+00:00"
     },
     {
       "id": "https://signal.hugohmacedo.com/editions/2026-W21.html",
       "url": "https://signal.hugohmacedo.com/editions/2026-W21.html",
       "title": "Signal #10 \u2014 2026-W21",
       "summary": "",
-      "date_published": "2026-12-09T03:04:37.998464+00:00"
+      "date_published": "2026-12-16T08:20:16.993454+00:00"
     },
     {
       "id": "https://signal.hugohmacedo.com/editions/2026-W20.html",
       "url": "https://signal.hugohmacedo.com/editions/2026-W20.html",
       "title": "Signal #9 \u2014 2026-W20",
       "summary": "",
-      "date_published": "2026-12-09T03:04:37.998466+00:00"
+      "date_published": "2026-12-16T08:20:16.993458+00:00"
     },
     {
       "id": "https://signal.hugohmacedo.com/editions/2026-W19.html",
       "url": "https://signal.hugohmacedo.com/editions/2026-W19.html",
       "title": "Signal #8 \u2014 2026-W19",
       "summary": "",
-      "date_published": "2026-12-09T03:04:37.998469+00:00"
+      "date_published": "2026-12-16T08:20:16.993461+00:00"
     },
     {
       "id": "https://signal.hugohmacedo.com/editions/2026-W18.html",
       "url": "https://signal.hugohmacedo.com/editions/2026-W18.html",
       "title": "Signal #7 \u2014 2026-W18",
       "summary": "",
-      "date_published": "2026-12-09T03:04:37.998471+00:00"
+      "date_published": "2026-12-16T08:20:16.993465+00:00"
     },
     {
       "id": "https://signal.hugohmacedo.com/editions/2026-W17.html",
       "url": "https://signal.hugohmacedo.com/editions/2026-W17.html",
       "title": "Signal #6 \u2014 2026-W17",
       "summary": "",
-      "date_published": "2026-12-09T03:04:37.998473+00:00"
+      "date_published": "2026-12-16T08:20:16.993469+00:00"
     },
     {
       "id": "https://signal.hugohmacedo.com/editions/2026-W16.html",
       "url": "https://signal.hugohmacedo.com/editions/2026-W16.html",
       "title": "Signal #5 \u2014 2026-W16",
       "summary": "",
-      "date_published": "2026-12-09T03:04:37.998476+00:00"
+      "date_published": "2026-12-16T08:20:16.993472+00:00"
     },
     {
       "id": "https://signal.hugohmacedo.com/editions/2026-W12.html",
       "url": "https://signal.hugohmacedo.com/editions/2026-W12.html",
       "title": "Signal #4 \u2014 2026-W12",
       "summary": "",
-      "date_published": "2026-12-09T03:04:37.998478+00:00"
+      "date_published": "2026-12-16T08:20:16.993476+00:00"
     },
     {
       "id": "https://signal.hugohmacedo.com/editions/2026-W11.html",
       "url": "https://signal.hugohmacedo.com/editions/2026-W11.html",
       "title": "Signal #3 \u2014 2026-W11",
       "summary": "",
-      "date_published": "2026-12-09T03:04:37.998480+00:00"
+      "date_published": "2026-12-16T08:20:16.993479+00:00"
     },
     {
       "id": "https://signal.hugohmacedo.com/editions/2026-W10.1.html",
       "url": "https://signal.hugohmacedo.com/editions/2026-W10.1.html",
       "title": "Signal #2 \u2014 2026-W10.1",
       "summary": "",
-      "date_published": "2026-12-09T03:04:37.998495+00:00"
+      "date_published": "2026-12-16T08:20:16.993483+00:00"
     }
   ]
 }
