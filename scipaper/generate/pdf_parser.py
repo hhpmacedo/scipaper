@@ -16,6 +16,9 @@ from ..config import DEFAULT_LLM_MODEL
 
 logger = logging.getLogger(__name__)
 
+MIN_FIGURE_WIDTH = 300
+MIN_FIGURE_HEIGHT = 150
+
 
 @dataclass
 class Figure:
@@ -119,7 +122,9 @@ class PyMuPDFParser:
                         continue
                     w = img_data.get("width", 0)
                     h = img_data.get("height", 0)
-                    if w < 100 or h < 100:
+                    # Skip icons and glyphs embedded in vector figures: a real
+                    # figure is rarely under ~300x150 px (W51 shipped a 164x101 icon).
+                    if w < MIN_FIGURE_WIDTH or h < MIN_FIGURE_HEIGHT:
                         continue
                     # Try to find caption near this image
                     caption, fig_idx = self._find_figure_caption(

@@ -37,6 +37,9 @@ def clean_caption(caption: Optional[str], max_chars: int = 240) -> str:
     text = re.sub(r"\s+", " ", (caption or "")).strip()
     if not text:
         return ""
+    # A bare label ("Figure 3") is the parser's fallback when no caption was found.
+    if re.fullmatch(r"(?i)fig(?:ure)?\.?\s*\d+[.:]?", text):
+        return ""
     if len(text) > max_chars:
         text = text[:max_chars]
     if text.endswith((".", "!", "?")):

@@ -27,3 +27,5 @@ def test_clean_caption_keeps_complete_sentences():
     assert clean_caption(cut) == "Left: the task prompt of a task in Cacti."
     assert clean_caption("Short fragment") == "Short fragment…"
     assert clean_caption(None) == ""
+    assert clean_caption("Figure 3") == ""
+    assert clean_caption("Fig. 2:") == ""
